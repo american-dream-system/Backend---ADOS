@@ -68,5 +68,7 @@ module.exports = {
     // Table bookings: 40 per hour per address (shared venue Wi-Fi; an admin booking for guests is never limited)
     tableBookingPerIp: rateLimit({ windowMs: HOUR, max: 40, skip: skipAdmin, message: tooManyRequests }),
     // Chatbot: 40 messages per 10 minutes per address
+    // Google rating (served from memory, but keep a bot from hammering it): 60 per 10 minutes per address
+    googleRatingPerIp: rateLimit({ windowMs: 10 * MIN, max: 60, message: tooManyRequests }),
     chatbotPerIp: rateLimit({ windowMs: 10 * MIN, max: 40, skip: skipAdmin, message: tooManyRequests }),
 };

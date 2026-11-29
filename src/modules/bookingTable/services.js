@@ -90,7 +90,8 @@ const createBookingTable = async (req, res, next) => {
         // Resolve Guest record
         let resolvedGuest = null;
         const targetPhone = guestPhone || phone;
-        const targetName = guestName || name || "Valued Guest";
+        const typedName = String(guestName || name || "").trim();
+        const targetName = typedName || "Valued Guest";
 
         if (guestId) {
             resolvedGuest = await Guest.findById(guestId);
@@ -133,8 +134,9 @@ const createBookingTable = async (req, res, next) => {
         const newBooking = await BookingTable.create({
             bookingCode,
             guest: resolvedGuest._id,
-            guestName: resolvedGuest.name || targetName,
-            guestPhone: resolvedGuest.phone || targetPhone,
+            // The name typed on the booking is who the table is for; the account name is only the fallback
+            guestName: typedName || resolvedGuest.name || targetName,
+            guestPhone: targetPhone ? String(targetPhone).trim() : resolvedGuest.phone,
             area,
             tableId: tableRef ? tableRef._id : null,
             tableNameEn: tableRef ? tableRef.nameEn : "",

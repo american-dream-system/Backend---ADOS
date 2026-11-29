@@ -662,7 +662,7 @@ const scanGuestQr = async (req, res, next) => {
             // today and what is coming next (the booking date is stored as the day, midnight)
             bookingTableModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], date: { $gte: new Date(start.getTime() - 3600 * 1000) } })
                 .sort({ date: 1, time: 1 }).limit(10)
-                .select("bookingCode status date time area tableNameEn tableNameAr numberOfPerson adults children highChair").lean()
+                .select("bookingCode status date time area tableNameEn tableNameAr numberOfPerson adults children highChair guestName").lean()
         ]);
 
         const tickets = purchases.filter((p) => sameDay(p.createdAt)).map((p) => ({
@@ -672,9 +672,10 @@ const scanGuestQr = async (req, res, next) => {
             paymentStatus: p.paymentStatus,
             used: !!p.used,
             total: p.totalPrice,
+            date: egyptDateOf(new Date(p.createdAt)),
             items: [
-                ...(p.tickets || []).map((t) => ({ title: t.title || t.name, quantity: t.quantity })),
-                ...(p.packages || []).map((k) => ({ title: k.title || k.name, quantity: k.quantity }))
+                ...(p.tickets || []).map((t) => ({ title: t.title || t.name, titleAr: t.titleAr || "", titleEn: t.titleEn || "", quantity: t.quantity })),
+                ...(p.packages || []).map((k) => ({ title: k.title || k.name, titleAr: k.titleAr || "", titleEn: k.titleEn || "", quantity: k.quantity }))
             ]
         }));
         const bookings = tables.filter((b) => b.status !== "rejected" && b.status !== "cancelled").slice(0, 5).map((b) => ({
@@ -689,7 +690,8 @@ const scanGuestQr = async (req, res, next) => {
             people: b.numberOfPerson,
             adults: b.adults,
             children: b.children,
-            highChair: !!b.highChair
+            highChair: !!b.highChair,
+            guestName: b.guestName || ""
         }));
 
         res.status(200).json({
@@ -698,7 +700,7 @@ const scanGuestQr = async (req, res, next) => {
                 guest: {
                     name: guest.name, phone: guest.phone, email: guest.email || "", points: guest.points || 0,
                     isVip: !!guest.isVip, isBlocked: !!guest.isBlocked,
-                    children: (guest.children || []).map((c) => ({ name: c.name, age: c.age }))
+                    children: (guest.children || []).map((c) => ({ name: c.name, age: c.age, dob: c.dob || "" }))
                 },
                 today,
                 tickets,

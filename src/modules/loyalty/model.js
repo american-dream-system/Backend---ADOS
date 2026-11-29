@@ -42,6 +42,13 @@ const loyaltySettingsSchema = new mongoose.Schema({
         default: 100,
         min: 0
     },
+    // How many paid visits fill the loyalty card (stamps) before a reward
+    visitStampsGoal: {
+        type: Number,
+        default: 5,
+        min: 1,
+        max: 20
+    },
     // Admin notes or program description
     descriptionAr: {
         type: String,

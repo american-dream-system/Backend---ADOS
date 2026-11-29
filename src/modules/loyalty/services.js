@@ -43,6 +43,7 @@ const updateLoyaltySettings = async (req, res, next) => {
             minRedeemPoints,
             maxOrderCoverPercentage,
             welcomeBonusPoints,
+            visitStampsGoal,
             descriptionAr,
             descriptionEn
         } = req.body;
@@ -78,6 +79,7 @@ const updateLoyaltySettings = async (req, res, next) => {
         if (minRedeemPoints !== undefined) settings.minRedeemPoints = Math.max(0, Number(minRedeemPoints) || 0);
         if (maxOrderCoverPercentage !== undefined) settings.maxOrderCoverPercentage = Math.min(100, Math.max(1, Number(maxOrderCoverPercentage) || 100));
         if (welcomeBonusPoints !== undefined) settings.welcomeBonusPoints = Math.max(0, Number(welcomeBonusPoints) || 0);
+        if (visitStampsGoal !== undefined) settings.visitStampsGoal = Math.min(20, Math.max(1, Math.floor(Number(visitStampsGoal)) || 5));
         if (descriptionAr) settings.descriptionAr = descriptionAr;
         if (descriptionEn) settings.descriptionEn = descriptionEn;
 

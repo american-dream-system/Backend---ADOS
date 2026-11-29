@@ -107,6 +107,15 @@ const login = async (req, res, next) => {
             });
         }
 
+        // Only after the password is right, so a stranger cannot learn which accounts are blocked
+        if (guest.isBlocked) {
+            return res.status(403).json({
+                success: false,
+                code: "ACCOUNT_BLOCKED",
+                message: "هذا الحساب موقوف، يرجى التواصل مع الإدارة / This account is blocked, please contact the administration"
+            });
+        }
+
         // Generate tokens
         const token = createToken({ id: guest._id });
         const refreshToken = createRefreshToken({ id: guest._id });
@@ -283,6 +292,13 @@ const resetPassword = async (req, res, next) => {
                 message: "لم يتم التحقق من كود إعادة التعيين أو انتهت صلاحية الجلسة"
             });
         }
+        if (guest.isBlocked) {
+            return res.status(403).json({
+                success: false,
+                code: "ACCOUNT_BLOCKED",
+                message: "هذا الحساب موقوف، يرجى التواصل مع الإدارة / This account is blocked, please contact the administration"
+            });
+        }
 
         // Update password and clear reset fields
         guest.password = newPassword;
@@ -334,7 +350,7 @@ const refreshTokenService = async (req, res, next) => {
         }
 
         const guest = await guestModel.findById(decoded.id);
-        if (!guest || guest.refreshToken !== tokenFromReq) {
+        if (!guest || guest.isBlocked || guest.refreshToken !== tokenFromReq) {
             return res.status(401).json({
                 success: false,
                 message: "رمز التحديث غير مطابق أو الحساب غير موجود"

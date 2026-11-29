@@ -15,14 +15,17 @@ const {
     getMyQr,
     getMyFavorites,
     setMyFavorite,
-    scanGuestQr
+    scanGuestQr,
+    blockGuest,
+    unblockGuest
 } = require("./services");
 
 const {
     createGuestValidator,
     getGuestValidator,
     updateGuestValidator,
-    deleteGuestValidator
+    deleteGuestValidator,
+    blockGuestValidator
 } = require("./validator");
 
 const { verifyToken } = require("../../utils/token");
@@ -76,6 +79,9 @@ router.get("/:id/transactions", ownGuestTarget, getGuestFullHistory);
 router.route("/")
     .post(adminOnly, createGuestValidator, createGuest)
     .get(adminOnly, getAllGuests);
+
+router.patch("/:id/block", adminOnly, blockGuestValidator, blockGuest);
+router.patch("/:id/unblock", adminOnly, deleteGuestValidator, unblockGuest);
 
 router.route("/:id")
     .get(ownGuestTarget, getGuestValidator, getGuestById)

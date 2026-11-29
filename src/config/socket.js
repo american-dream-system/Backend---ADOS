@@ -8,8 +8,8 @@ const isVerifiedAdmin = async (token) => {
     try {
         const decoded = verifyToken(token.replace(/^Bearer\s+/i, ""));
         if (!decoded || !decoded.id) return false;
-        const user = await guestModel.findById(decoded.id).select("role");
-        return !!user && user.role === "admin";
+        const user = await guestModel.findById(decoded.id).select("role isBlocked");
+        return !!user && !user.isBlocked && user.role === "admin";
     } catch {
         return false;
     }

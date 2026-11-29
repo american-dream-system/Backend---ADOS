@@ -37,6 +37,15 @@ const protectGuest = async (req, res, next) => {
             });
         }
 
+        // A blocked account has no session: every token it holds stops working at once
+        if (currentGuest.isBlocked) {
+            return res.status(403).json({
+                success: false,
+                code: "ACCOUNT_BLOCKED",
+                message: "هذا الحساب موقوف، يرجى التواصل مع الإدارة / This account is blocked, please contact the administration"
+            });
+        }
+
         // A password change ends every session that began before it
         if (currentGuest.passwordChangedAt && decoded.iat && decoded.iat * 1000 < currentGuest.passwordChangedAt.getTime() - 1000) {
             return res.status(401).json({

@@ -1,7 +1,8 @@
 const PaymentAccounts = require("./model");
+const { normalizePhone, PHONE_RE } = require("../../utils/accountRules");
 
-const FIELDS = ["instapayAddress", "instapayName", "vodafoneNumber", "vodafoneName"];
-const MAX = { instapayAddress: 100, instapayName: 100, vodafoneNumber: 30, vodafoneName: 100 };
+const FIELDS = ["instapayAddress", "instapayName", "instapayPhone", "vodafoneNumber", "vodafoneName"];
+const MAX = { instapayAddress: 100, instapayName: 100, instapayPhone: 30, vodafoneNumber: 30, vodafoneName: 100 };
 
 const getDoc = async () => {
     let doc = await PaymentAccounts.findOne({ key: "payment-accounts" });
@@ -46,12 +47,15 @@ const setPaymentAccounts = async (req, res, next) => {
             if (body[f] !== null && typeof body[f] !== "string") {
                 return res.status(400).json({ success: false, message: `${f} must be text` });
             }
-            const v = String(body[f] || "").trim();
+            let v = String(body[f] || "").trim();
             if (v.length > MAX[f]) {
                 return res.status(400).json({ success: false, message: `${f} can be up to ${MAX[f]} characters` });
             }
-            if (f === "vodafoneNumber" && v && !/^[+()\d][\d\s()+-]{2,29}$/.test(v)) {
-                return res.status(400).json({ success: false, message: "vodafoneNumber must be a phone number (digits, +, spaces, - and brackets)" });
+            if ((f === "vodafoneNumber" || f === "instapayPhone") && v) {
+                v = normalizePhone(v);
+                if (!PHONE_RE.test(v)) {
+                    return res.status(400).json({ success: false, message: `${f} must be a valid Egyptian mobile number (11 digits, e.g. 01012345678)` });
+                }
             }
             if (f === "instapayAddress" && v && /\s/.test(v)) {
                 return res.status(400).json({ success: false, message: "instapayAddress cannot contain spaces" });

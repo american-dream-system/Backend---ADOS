@@ -8,6 +8,7 @@ const paymentAccountsSchema = new mongoose.Schema(
         key: { type: String, default: "payment-accounts", unique: true },
         instapayAddress: { type: String, default: "" },
         instapayName: { type: String, default: "" },
+        instapayPhone: { type: String, default: "" }, // the mobile number linked to InstaPay (Egyptian mobile)
         vodafoneNumber: { type: String, default: "" },
         vodafoneName: { type: String, default: "" },
     },

@@ -50,6 +50,24 @@ const guestSchema = new Schema({
     refreshToken: {
         type: String
     },
+    // Blocked by an admin: cannot log in, every session ends (see authMiddleware). The reason is for staff only.
+    isBlocked: {
+        type: Boolean,
+        default: false,
+        index: true
+    },
+    blockReason: {
+        type: String,
+        trim: true,
+        maxlength: 300
+    },
+    blockedAt: {
+        type: Date
+    },
+    blockedBy: {
+        type: Schema.Types.ObjectId,
+        ref: "Guest"
+    },
     // Favorites: only the kind and the id of the item (never a name, image or price: the app resolves those from
     // current data). At most 200 per guest. Changed only through /api/guests/me/favorites.
     favorites: {

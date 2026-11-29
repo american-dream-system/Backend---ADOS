@@ -17,9 +17,23 @@ const menuOrderModel = require("../menu/orderModel");
 // @route POST /api/guests
 // @access Private
 const { titlePair } = require("../../utils/bilingualSnapshot");
+const { normalizePhone } = require("../../utils/accountRules");
+
+// Only these fields can be written through the admin create/edit routes. Role, points, blocking and tokens never can.
+const pick = (body) => {
+    const out = {};
+    for (const k of ["name", "phone", "age", "gender", "isVip", "children"]) {
+        if (body && body[k] !== undefined) out[k] = body[k];
+    }
+    if (typeof out.name === "string") out.name = out.name.trim();
+    if (out.phone !== undefined) out.phone = normalizePhone(out.phone);
+    if (out.age !== undefined) out.age = String(out.age).trim();
+    return out;
+};
+
 const createGuest = async (req, res, next) => {
     try {
-        const guest = await guestModel.create(req.body);
+        const guest = await guestModel.create(pick(req.body));
         if (!guest) {
             return res.status(400).json({ success: false, message: "فشل إنشاء الضيف" });
         }
@@ -63,7 +77,7 @@ const getGuestById = async (req, res, next) => {
 const updateGuest = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const guest = await guestModel.findByIdAndUpdate(id, req.body, { new: true, runValidators: true });
+        const guest = await guestModel.findByIdAndUpdate(id, { $set: pick(req.body) }, { new: true, runValidators: true });
         if (!guest) {
             return res.status(404).json({ success: false, message: "الضيف غير موجود للتعديل" });
         }
@@ -84,6 +98,51 @@ const deleteGuest = async (req, res, next) => {
             return res.status(404).json({ success: false, message: "الضيف غير موجود للحذف" });
         }
         res.status(200).json({ success: true, message: "تم حذف الضيف بنجاح" });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// @desc Block a guest: required reason, all sessions end now
+// @route PATCH /api/guests/:id/block   body: { reason }
+// @access Admin only
+const blockGuest = async (req, res, next) => {
+    try {
+        const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+        if (reason.length < 3 || reason.length > 300) {
+            return res.status(400).json({ success: false, message: "سبب الإيقاف مطلوب (3 إلى 300 حرف) / A reason is required (3 to 300 characters)" });
+        }
+        if (String(req.params.id) === String(req.guest._id)) {
+            return res.status(400).json({ success: false, message: "لا يمكنك إيقاف حسابك / You cannot block your own account" });
+        }
+        const target = await guestModel.findById(req.params.id).select("role");
+        if (!target) return res.status(404).json({ success: false, message: "الضيف غير موجود" });
+        if (target.role === "admin") {
+            return res.status(400).json({ success: false, message: "لا يمكن إيقاف حساب مدير / An admin account cannot be blocked" });
+        }
+        const guest = await guestModel.findByIdAndUpdate(
+            target._id,
+            { $set: { isBlocked: true, blockReason: reason, blockedAt: new Date(), blockedBy: req.guest._id }, $unset: { refreshToken: 1 } },
+            { new: true }
+        );
+        res.status(200).json({ success: true, message: "تم إيقاف الضيف / Guest blocked", data: guest });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// @desc Reactivate a blocked guest
+// @route PATCH /api/guests/:id/unblock
+// @access Admin only
+const unblockGuest = async (req, res, next) => {
+    try {
+        const guest = await guestModel.findByIdAndUpdate(
+            req.params.id,
+            { $set: { isBlocked: false }, $unset: { blockReason: 1, blockedAt: 1, blockedBy: 1 } },
+            { new: true }
+        );
+        if (!guest) return res.status(404).json({ success: false, message: "الضيف غير موجود" });
+        res.status(200).json({ success: true, message: "تم تفعيل الضيف / Guest reactivated", data: guest });
     } catch (error) {
         next(error);
     }
@@ -531,8 +590,8 @@ const getAllGuestsSummary = async (req, res, next) => {
             };
         });
 
-        // Sort by totalSpent descending
-        enrichedGuests.sort((a, b) => b.totalSpent - a.totalSpent);
+        // VIP guests first, then by totalSpent descending
+        enrichedGuests.sort((a, b) => (Number(!!b.isVip) - Number(!!a.isVip)) || (b.totalSpent - a.totalSpent));
 
         res.status(200).json({
             success: true,
@@ -585,7 +644,7 @@ const scanGuestQr = async (req, res, next) => {
         const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
         const notFound = () => res.status(404).json({ success: false, message: "Code not found / الكود غير موجود" });
         if (!QR_SHAPE.test(code)) return notFound();
-        const guest = await guestModel.findOne({ qrCode: code }).select("name phone email points").lean();
+        const guest = await guestModel.findOne({ qrCode: code }).select("name phone email points isVip isBlocked children").lean();
         if (!guest) return notFound();
 
         // "today" in Egypt time
@@ -597,8 +656,10 @@ const scanGuestQr = async (req, res, next) => {
         const [purchases, tables] = await Promise.all([
             buyingModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], createdAt: { $gte: new Date(start.getTime() - 3600 * 1000), $lt: end } })
                 .select("orderCode status paymentMethod paymentStatus used totalPrice tickets packages createdAt").lean(),
-            bookingTableModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], date: { $gte: new Date(start.getTime() - 3600 * 1000), $lt: end } })
-                .select("bookingCode status date time area guests partySize").lean()
+            // today and what is coming next (the booking date is stored as the day, midnight)
+            bookingTableModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], date: { $gte: new Date(start.getTime() - 3600 * 1000) } })
+                .sort({ date: 1, time: 1 }).limit(10)
+                .select("bookingCode status date time area tableNameEn tableNameAr numberOfPerson adults children highChair").lean()
         ]);
 
         const tickets = purchases.filter((p) => sameDay(p.createdAt)).map((p) => ({
@@ -613,14 +674,29 @@ const scanGuestQr = async (req, res, next) => {
                 ...(p.packages || []).map((k) => ({ title: k.title || k.name, quantity: k.quantity }))
             ]
         }));
-        const bookings = tables.filter((b) => sameDay(b.date)).map((b) => ({
-            bookingCode: b.bookingCode, status: b.status, time: b.time, area: b.area, people: b.guests || b.partySize
+        const bookings = tables.filter((b) => b.status !== "rejected" && b.status !== "cancelled").slice(0, 5).map((b) => ({
+            bookingCode: b.bookingCode,
+            status: b.status,
+            date: egyptDateOf(new Date(b.date)),
+            isToday: sameDay(b.date),
+            time: b.time,
+            area: b.area,
+            tableEn: b.tableNameEn || "",
+            tableAr: b.tableNameAr || "",
+            people: b.numberOfPerson,
+            adults: b.adults,
+            children: b.children,
+            highChair: !!b.highChair
         }));
 
         res.status(200).json({
             success: true,
             data: {
-                guest: { name: guest.name, phone: guest.phone, email: guest.email || "", points: guest.points || 0 },
+                guest: {
+                    name: guest.name, phone: guest.phone, email: guest.email || "", points: guest.points || 0,
+                    isVip: !!guest.isVip, isBlocked: !!guest.isBlocked,
+                    children: (guest.children || []).map((c) => ({ name: c.name, age: c.age }))
+                },
                 today,
                 tickets,
                 bookings
@@ -688,5 +764,7 @@ module.exports = {
     updateGuest,
     deleteGuest,
     getGuestFullHistory,
-    getAllGuestsSummary
+    getAllGuestsSummary,
+    blockGuest,
+    unblockGuest
 };

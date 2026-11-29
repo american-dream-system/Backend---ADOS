@@ -266,7 +266,8 @@ const createBuying = async (req, res, next) => {
                 const token = req.headers.authorization.split(" ")[1];
                 const decoded = verifyToken(token);
                 if (decoded && decoded.id) {
-                    req.guest = await guestModel.findById(decoded.id);
+                    const tokenGuest = await guestModel.findById(decoded.id);
+                    if (tokenGuest && !tokenGuest.isBlocked) req.guest = tokenGuest;
                 }
             } catch (e) {}
         }

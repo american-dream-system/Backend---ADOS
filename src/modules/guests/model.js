@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const { Schema } = mongoose;
+const { withChildAges } = require("../../utils/childRules");
 
 const guestSchema = new Schema({
     name: {
@@ -104,9 +105,16 @@ const guestSchema = new Schema({
                 type: String,
                 required: true
             },
+            // Old records carry only `age`; new ones carry `dob` (YYYY-MM-DD) and the age is computed from it
             age: {
-                type: String,
-                required: true
+                type: String
+            },
+            dob: {
+                type: String
+            },
+            // Small resized image as a data URL (validated in utils/childRules)
+            photo: {
+                type: String
             },
             gender: {
                 type: String,
@@ -140,7 +148,7 @@ guestSchema.methods.toJSON = function() {
     delete obj.refreshToken;
     delete obj.qrCode;
     delete obj.favorites;
-    return obj;
+    return withChildAges(obj);
 };
 
 module.exports = mongoose.model("Guest", guestSchema);

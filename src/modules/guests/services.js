@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const crypto = require("crypto");
 const { egyptDateOf } = require("../../utils/egyptDate");
 const guestModel = require("./model");
+const { withChildAges } = require("../../utils/childRules");
 const buyingModel = require("../buying/model");
 const tripModel = require("../trips/model");
 const eventModel = require("../events/model");
@@ -184,6 +185,8 @@ const getGuestFullHistory = async (req, res, next) => {
                 ]
             }).lean();
         }
+
+        if (guest) withChildAges(guest);
 
         // Determine identifiers for querying relations
         const guestId = guest ? guest._id : (isMongoId ? new mongoose.Types.ObjectId(target) : null);

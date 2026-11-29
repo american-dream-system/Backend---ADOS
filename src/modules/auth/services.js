@@ -4,6 +4,7 @@ const LoyaltySettings = require("../loyalty/model");
 const bcrypt = require("bcryptjs");
 const sendEmail = require("../../utils/sendEmail");
 const { createToken, createRefreshToken, verifyRefreshToken } = require("../../utils/token");
+const { sanitizeChildren } = require("../../utils/childRules");
 const { normalizePhone, PHONE_RE, NAME_MIN, PASSWORD_MIN, MSG } = require("../../utils/accountRules");
 
 // ==========================================
@@ -23,6 +24,9 @@ const signup = async (req, res, next) => {
     try {
         const { name, email, phone, password, age, gender, children } = req.body;
 
+        const kids = sanitizeChildren(children);
+        if (kids.error) return res.status(400).json({ success: false, message: kids.error });
+
         let initialPoints = 0;
         try {
             const settings = await LoyaltySettings.getSettings();
@@ -38,7 +42,7 @@ const signup = async (req, res, next) => {
             password,
             age,
             gender,
-            children: children || [],
+            children: kids.children,
             points: initialPoints
         });
 
@@ -395,7 +399,7 @@ const getMe = async (req, res, next) => {
 
 const fail = (res, code, message) => res.status(code).json({ success: false, message });
 
-// @desc Edit personal information: exactly what sign-up collects (name, phone, age, gender)
+// @desc Edit personal information: exactly what sign-up collects (name, phone, age, gender, children)
 // @route PUT /api/auth/me      body: { name, phone, age, gender, currentPassword }
 // @access Private. The account is req.guest (from the token); no id is read from the request.
 // Changing the phone number, a login identifier, needs the current password and a number no other account uses.
@@ -424,6 +428,11 @@ const updateMe = async (req, res, next) => {
             const phone = normalizePhone(b.phone);
             if (!PHONE_RE.test(phone)) return fail(res, 400, MSG.phone);
             if (phone !== me.phone) { phoneChanged = true; update.phone = phone; }
+        }
+        if (b.children !== undefined) {
+            const kids = sanitizeChildren(b.children, me.children);
+            if (kids.error) return fail(res, 400, kids.error);
+            update.children = kids.children;
         }
         if (Object.keys(update).length === 0) return fail(res, 400, MSG.nothing);
 

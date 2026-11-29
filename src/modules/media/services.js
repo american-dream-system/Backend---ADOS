@@ -15,6 +15,23 @@ const normalizeMediaFields = (fields) => {
     return fields;
 };
 
+// Story cards were two sections (story-card-1, story-card-2); they are now ONE list in
+// "story-images". Until an admin saves that list, it is read as old card 1 + old card 2
+// (deduped, order kept). The old sections are never modified or deleted.
+const STORY_MERGED = "story-images";
+const STORY_LEGACY = ["story-card-1", "story-card-2"];
+
+const withMergedStory = (sections) => {
+    if (sections[STORY_MERGED]) return sections;
+    const legacy = STORY_LEGACY.map((s) => sections[s]).filter(Boolean);
+    if (!legacy.length) return sections;
+    const images = [...new Set(legacy.flatMap((d) => (Array.isArray(d.images) ? d.images : [])))];
+    const base = typeof legacy[0].toObject === "function" ? legacy[0].toObject() : { ...legacy[0] };
+    const { _id, ...rest } = base;
+    sections[STORY_MERGED] = { ...rest, section: STORY_MERGED, name: STORY_MERGED, images, merged: true };
+    return sections;
+};
+
 // @desc uploadImage 
 // @routes POST /api/media
 // @access Private
@@ -110,6 +127,8 @@ const getByPage = async (req, res) => {
                 sections[doc.section] = doc;
             }
         });
+
+        withMergedStory(sections);
 
         res.status(200).json({ 
             success: true, 

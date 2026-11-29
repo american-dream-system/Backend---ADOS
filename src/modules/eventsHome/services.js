@@ -3,7 +3,7 @@ const { normalizeImagePath } = require("../../utils/mediaPath");
 const { mediaUrl, removeMediaFile } = require("../../utils/mediaFiles");
 
 // hero + one cover per event type (ids match the three cards of the page: birthdays, occasions = family events, meetings)
-const SLOTS = ["hero", "birthdays", "occasions", "meetings"];
+const SLOTS = ["hero", "birthdays", "occasions", "meetings", "outdoor"];
 const MAX_GALLERY = 24;
 
 const getDoc = async () => {

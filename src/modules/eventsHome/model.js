@@ -43,6 +43,7 @@ const eventsHomeSchema = new mongoose.Schema(
             birthdays: { type: String, default: "" },
             occasions: { type: String, default: "" },
             meetings: { type: String, default: "" },
+            outdoor: { type: String, default: "" },
         },
         gallery: { type: [galleryItemSchema], default: [] },
         familyVenues: { type: [venueSchema], default: [] },

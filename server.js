@@ -31,6 +31,7 @@ const restaurantHomeRoutes = require("./src/modules/restaurantHome/routes");
 const eventsHomeRoutes = require("./src/modules/eventsHome/routes");
 const tripsHomeRoutes = require("./src/modules/tripsHome/routes");
 const contactInfoRoutes = require("./src/modules/contactInfo/routes");
+const aboutContentRoutes = require("./src/modules/aboutContent/routes");
 const paymentAccountsRoutes = require("./src/modules/paymentAccounts/routes");
 const restaurantTablesRoutes = require("./src/modules/restaurantTables/routes");
 const morgan = require("morgan");
@@ -90,7 +91,7 @@ app.use(flushOnWrite);
 app.use(
     [
         "/api/media", "/api/packages", "/api/packges", "/api/tickets",
-        "/api/menu", "/api/products", "/api/playzone-home", "/api/restaurant-home", "/api/events-home", "/api/trips-home", "/api/contact-info", "/api/restaurant-tables", "/api/loyalty", "/api/points",
+        "/api/menu", "/api/products", "/api/playzone-home", "/api/restaurant-home", "/api/events-home", "/api/trips-home", "/api/contact-info", "/api/about-content", "/api/restaurant-tables", "/api/loyalty", "/api/points",
         "/api/trips/offers", "/api/trips/packages", "/api/events/spaces", "/api/events/packages",
         "/api/buying/payment-accounts", "/api/orders/payment-accounts", "/api/payment-accounts",
     ],
@@ -123,6 +124,7 @@ app.use("/api/restaurant-home", restaurantHomeRoutes);
 app.use("/api/events-home", eventsHomeRoutes);
 app.use("/api/trips-home", tripsHomeRoutes);
 app.use("/api/contact-info", contactInfoRoutes);
+app.use("/api/about-content", aboutContentRoutes);
 app.use("/api/payment-accounts", paymentAccountsRoutes);
 app.use("/api/restaurant-tables", restaurantTablesRoutes);
 

@@ -153,6 +153,17 @@ const unblockGuest = async (req, res, next) => {
 // GUEST FULL DOSSIER & TRANSACTIONS HISTORY
 // ==========================================
 
+// Matches a stored phone in any Egyptian format (01012345678, +201012345678, 201012345678, 1012345678, with spaces or dashes)
+// by the last 10 digits, so older bookings saved with a different format still belong to the guest.
+const phoneMatcher = (value) => {
+    const raw = String(value === undefined || value === null ? "" : value).trim();
+    const digits = raw.replace(/\D/g, "");
+    if (!/^(?:20)?0?1[0125]\d{8}$/.test(digits)) return raw;
+    const sep = "[^0-9]*";
+    const tail = digits.slice(-10).split("").join(sep);
+    return { $regex: new RegExp("^" + sep + "(?:20)?" + sep + "0?" + sep + tail + sep + "$") };
+};
+
 // @desc Get complete guest dossier with all bookings, purchases, orders & financial ledger
 // @route GET /api/guests/:id/full-history
 // @route GET /api/guests/:id/history
@@ -180,7 +191,7 @@ const getGuestFullHistory = async (req, res, next) => {
         if (!guest) {
             guest = await guestModel.findOne({
                 $or: [
-                    { phone: target },
+                    { phone: phoneMatcher(target) },
                     { email: target.toLowerCase() }
                 ]
             }).lean();
@@ -210,12 +221,13 @@ const getGuestFullHistory = async (req, res, next) => {
         }
 
         if (guestPhone) {
-            buyingFilter.push({ guestPhone: guestPhone });
-            tripFilter.push({ phone: guestPhone });
-            eventFilter.push({ contactPhone: guestPhone });
-            tableFilter.push({ guestPhone: guestPhone });
-            orderFilter.push({ customerPhone: guestPhone });
-            requestFilter.push({ customerPhone: eventRequestModel.normalizePhone(guestPhone) });
+            const pm = phoneMatcher(guestPhone);
+            buyingFilter.push({ guestPhone: pm });
+            tripFilter.push({ phone: pm });
+            eventFilter.push({ contactPhone: pm });
+            tableFilter.push({ guestPhone: pm });
+            orderFilter.push({ customerPhone: pm });
+            requestFilter.push({ customerPhone: pm });
         }
 
         // If no valid identifier exists to search collections

@@ -1,3 +1,4 @@
+const { normalizeKey, isIdempotencyClash } = require("../../utils/idempotency");
 const TripBooking = require("./model");
 const Guest = require("../guests/model");
 const { createAndEmitNotification } = require("../notifications/services");
@@ -131,8 +132,16 @@ const createTripQuote = async (req, res) => {
             quotationScreenshot = "",
             notes = "",
             status: requestedStatus,
-            bookingCode: requestedCode
+            bookingCode: requestedCode,
+            idempotencyKey
         } = req.body;
+        const idemKey = normalizeKey(idempotencyKey);
+        if (idemKey) {
+            const previous = await TripBooking.findOne({ idempotencyKey: idemKey }).populate("guest", "name phone email");
+            if (previous) {
+                return res.status(200).json({ success: true, message: "تم حفظ طلب عرض سعر / حجز الرحلة بنجاح", trip: previous });
+            }
+        }
 
         if (!orgName || !contactName || !phone || !tripDate) {
             return res.status(400).json({
@@ -188,7 +197,10 @@ const createTripQuote = async (req, res) => {
             guestId = existingGuest._id;
         }
 
-        const newTrip = await TripBooking.create({
+        let newTrip;
+        try {
+        newTrip = await TripBooking.create({
+            idempotencyKey: idemKey || undefined,
             bookingCode: code,
             guest: guestId,
             orgName,
@@ -212,6 +224,15 @@ const createTripQuote = async (req, res) => {
             notes,
             status
         });
+        } catch (createErr) {
+            if (idemKey && isIdempotencyClash(createErr)) {
+                const previous = await TripBooking.findOne({ idempotencyKey: idemKey }).populate("guest", "name phone email");
+                if (previous) {
+                    return res.status(200).json({ success: true, message: "تم حفظ طلب عرض سعر / حجز الرحلة بنجاح", trip: previous });
+                }
+            }
+            throw createErr;
+        }
 
         const populated = await TripBooking.findById(newTrip._id).populate("guest", "name phone email");
 

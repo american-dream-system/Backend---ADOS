@@ -1,3 +1,4 @@
+const { normalizeKey, isIdempotencyClash } = require("../../utils/idempotency");
 const EventRequest = require("./model");
 const Media = require("../media/model");
 const EventsHome = require("../eventsHome/model");
@@ -106,6 +107,11 @@ const toDateOnly = (value) => {
 const createEventRequest = async (req, res, next) => {
     try {
         const b = req.body || {};
+        const idemKey = normalizeKey(b.idempotencyKey);
+        if (idemKey) {
+            const previous = await EventRequest.findOne({ idempotencyKey: idemKey });
+            if (previous) return res.status(200).json({ success: true, message: "Booking request saved", data: previous });
+        }
         const kind = b.kind;
         const dateStr = toDateOnly(b.eventDate);
         const guests = b.guestCount === undefined || b.guestCount === null || b.guestCount === "" ? null : Number(b.guestCount);
@@ -200,7 +206,16 @@ const createEventRequest = async (req, res, next) => {
         }
 
         const bookingCode = await generateCode(kind);
-        const created = await EventRequest.create({ ...doc, bookingCode, status: "pending" });
+        let created;
+        try {
+            created = await EventRequest.create({ ...doc, bookingCode, status: "pending", idempotencyKey: idemKey || undefined });
+        } catch (createErr) {
+            if (idemKey && isIdempotencyClash(createErr)) {
+                const previous = await EventRequest.findOne({ idempotencyKey: idemKey });
+                if (previous) return res.status(200).json({ success: true, message: "Booking request saved", data: previous });
+            }
+            throw createErr;
+        }
 
         try {
             await createAndEmitNotification({

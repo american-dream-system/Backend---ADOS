@@ -1,6 +1,8 @@
+const { idempotencyIndex } = require("../../utils/idempotency");
 const mongoose = require("mongoose");
 
 const bookingTableSchema = new mongoose.Schema({
+    idempotencyKey: { type: String, trim: true },
     bookingCode: {
         type: String,
         unique: true
@@ -83,6 +85,8 @@ const bookingTableSchema = new mongoose.Schema({
         default: ""
     }
 }, { timestamps: true });
+
+bookingTableSchema.index({ idempotencyKey: 1 }, idempotencyIndex);
 
 const BookingTable = mongoose.model("BookingTable", bookingTableSchema);
 module.exports = BookingTable;

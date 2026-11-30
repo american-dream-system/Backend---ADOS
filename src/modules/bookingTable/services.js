@@ -1,3 +1,4 @@
+const { normalizeKey, isIdempotencyClash } = require("../../utils/idempotency");
 const mongoose = require("mongoose");
 const RestaurantTable = require("../restaurantTables/model").Table;
 const BookingTable = require("./model");
@@ -39,8 +40,16 @@ const createBookingTable = async (req, res, next) => {
             children,
             highChair,
             notes = "",
-            status = "pending"
+            status = "pending",
+            idempotencyKey
         } = req.body;
+        const idemKey = normalizeKey(idempotencyKey);
+        if (idemKey) {
+            const previous = await BookingTable.findOne({ idempotencyKey: idemKey }).populate("guest");
+            if (previous) {
+                return res.status(200).json({ success: true, message: "Table booked successfully", data: previous, booking: previous });
+            }
+        }
         let area = areaInput;
         let tableRef = null;
 
@@ -131,7 +140,10 @@ const createBookingTable = async (req, res, next) => {
         const bookingCode = await generateBookingCode();
 
         // Create booking
-        const newBooking = await BookingTable.create({
+        let newBooking;
+        try {
+        newBooking = await BookingTable.create({
+            idempotencyKey: idemKey || undefined,
             bookingCode,
             guest: resolvedGuest._id,
             // The name typed on the booking is who the table is for; the account name is only the fallback
@@ -150,6 +162,15 @@ const createBookingTable = async (req, res, next) => {
             notes,
             status
         });
+        } catch (createErr) {
+            if (idemKey && isIdempotencyClash(createErr)) {
+                const previous = await BookingTable.findOne({ idempotencyKey: idemKey }).populate("guest");
+                if (previous) {
+                    return res.status(200).json({ success: true, message: "Table booked successfully", data: previous, booking: previous });
+                }
+            }
+            throw createErr;
+        }
 
         const populated = await BookingTable.findById(newBooking._id).populate("guest");
 

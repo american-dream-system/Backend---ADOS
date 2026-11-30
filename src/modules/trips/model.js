@@ -1,9 +1,11 @@
+const { idempotencyIndex } = require("../../utils/idempotency");
 const mongoose = require("mongoose");
 
 // The one list of organization types a trip booking accepts (English values, and their Arabic names)
 const ORG_TYPES = ["School", "Nursery", "Daycare", "Youth Club", "Other", "مدرسة", "حضانة", "مركز رعاية", "نادي شباب", "أخرى"];
 
 const tripBookingSchema = new mongoose.Schema({
+    idempotencyKey: { type: String, trim: true },
     bookingCode: {
         type: String,
         unique: true,
@@ -121,6 +123,7 @@ const tripBookingSchema = new mongoose.Schema({
 // Indexing for search & queries
 tripBookingSchema.index({ tripDate: 1, shift: 1 });
 tripBookingSchema.index({ phone: 1 });
+tripBookingSchema.index({ idempotencyKey: 1 }, idempotencyIndex);
 
 const TripBooking = mongoose.model("TripBooking", tripBookingSchema);
 TripBooking.ORG_TYPES = ORG_TYPES;

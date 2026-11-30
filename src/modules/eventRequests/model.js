@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { idempotencyIndex } = require("../../utils/idempotency");
 
 // A booking request made from the Birthday, Family or Meetings wizard. Same pattern as table bookings: a server
 // generated code, the customer's contact details, a status the admin changes (with an optional rejection reason),
@@ -21,6 +22,7 @@ const snapshotSchema = new mongoose.Schema(
 const eventRequestSchema = new mongoose.Schema(
     {
         bookingCode: { type: String, unique: true, required: true },
+        idempotencyKey: { type: String, trim: true },
         kind: { type: String, enum: ["birthday", "family", "meeting"], required: true },
         // The signed-in customer, when there was one (requests are also matched to a customer by phone)
         guest: { type: mongoose.Schema.Types.ObjectId, ref: "Guest", default: null },
@@ -61,6 +63,7 @@ const eventRequestSchema = new mongoose.Schema(
 );
 
 eventRequestSchema.index({ status: 1, createdAt: -1 });
+eventRequestSchema.index({ idempotencyKey: 1 }, idempotencyIndex);
 
 const EventRequest = mongoose.model("EventRequest", eventRequestSchema);
 

@@ -1,5 +1,6 @@
 const { normalizeKey, isIdempotencyClash } = require("../../utils/idempotency");
 const EventRequest = require("./model");
+const { resolveBirthdayVenue } = require("./birthdayVenue");
 const Media = require("../media/model");
 const EventsHome = require("../eventsHome/model");
 const { createAndEmitNotification } = require("../notifications/services");
@@ -138,10 +139,16 @@ const createEventRequest = async (req, res, next) => {
         };
 
         if (kind === "birthday") {
-            if (!Number.isInteger(guests) || guests < 1 || guests > MAX_BIRTHDAY_GUESTS) {
+            // A package booking is for the whole hall for its time slot, so it needs no guest count (a count that is sent must still be valid).
+            // A per-person booking always needs one.
+            const guestsOk = Number.isInteger(guests) && guests >= 1 && guests <= MAX_BIRTHDAY_GUESTS;
+            if (b.packageId ? guests !== null && !guestsOk : !guestsOk) {
                 throw fail(400, `Guests must be from 1 to ${MAX_BIRTHDAY_GUESTS}`);
             }
             if (!doc.timeText) throw fail(400, "Choose the event time");
+            const where = resolveBirthdayVenue(b.venue, Boolean(b.packageId));
+            if (!where) throw fail(400, "Choose Indoor or Rooftop for the package");
+            Object.assign(doc, where);
             if (b.packageId) {
                 const pkg = (await adminPackages("birthday")).find((p) => p.id === String(b.packageId));
                 if (!pkg) throw fail(409, "This package is not available");

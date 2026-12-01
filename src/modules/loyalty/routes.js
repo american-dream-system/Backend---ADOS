@@ -9,6 +9,10 @@ const {
     adjustGuestPoints
 } = require("./services");
 
+const {
+    listRewards, listRewardsAdmin, createReward, updateReward, deleteReward, reorderRewards, redeemEarnedReward
+} = require("./rewards");
+
 const { verifyToken } = require("../../utils/token");
 const guestModel = require("../guests/model");
 
@@ -35,6 +39,7 @@ const protectAdminOrDashboard = async (req, res, next) => {
 // PUBLIC LOYALTY ENDPOINTS (Cart, Profile, Chatbot)
 // ==========================================
 router.get("/settings", getLoyaltySettings);
+router.get("/rewards", listRewards);
 router.post("/calculate", calculatePoints);
 
 // ==========================================
@@ -43,5 +48,13 @@ router.post("/calculate", calculatePoints);
 router.put("/settings", adminOnly, updateLoyaltySettings);
 router.patch("/settings", adminOnly, updateLoyaltySettings);
 router.post("/adjust-points", adminOnly, adjustGuestPoints);
+
+// Stamp card rewards the admin defines (reorder is declared before "/:id" so it is not read as an id)
+router.get("/rewards/admin", adminOnly, listRewardsAdmin);
+router.post("/rewards", adminOnly, createReward);
+router.put("/rewards/reorder", adminOnly, reorderRewards);
+router.put("/rewards/:id", adminOnly, updateReward);
+router.delete("/rewards/:id", adminOnly, deleteReward);
+router.post("/rewards/earned/:id/redeem", adminOnly, redeemEarnedReward);
 
 module.exports = router;

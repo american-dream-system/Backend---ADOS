@@ -20,6 +20,8 @@ const menuOrderModel = require("../menu/orderModel");
 const { titlePair } = require("../../utils/bilingualSnapshot");
 const { offerSnapshot } = require("../../utils/offerSnapshot");
 const { normalizePhone } = require("../../utils/accountRules");
+const LoyaltySettings = require("../loyalty/model");
+const { stampDays, recordScanStamp, syncEarnedRewards } = require("../loyalty/visitStamps");
 
 // Only these fields can be written through the admin create/edit routes. Role, points, blocking and tokens never can.
 const pick = (body) => {
@@ -527,12 +529,24 @@ const getGuestFullHistory = async (req, res, next) => {
             lastActivityDate: timeline.length > 0 ? timeline[0].date : null
         };
 
+        // Loyalty card: ONE stamp per Egypt calendar day, from redeemed passes and staff scans together; and the rewards earned
+        let visitStamps = null;
+        try {
+            const days = await stampDays({ _id: guestId, phone: guestPhone });
+            const settings = await LoyaltySettings.getSettings();
+            const earned = await syncEarnedRewards(guest ? guest._id : null, days.length);
+            visitStamps = { count: days.length, days, goal: settings.visitStampsGoal || 5, earned };
+        } catch (stampErr) {
+            visitStamps = null; // the card falls back to the history; the rest of the dossier is unaffected
+        }
+
         res.status(200).json({
             success: true,
             message: "تم جلب ملف الضيف الشامل وسجل المعاملات بنجاح",
             data: {
                 guest: guestProfile,
                 summary,
+                visitStamps,
                 timeline,
                 purchases,
                 trips,
@@ -651,7 +665,7 @@ const getMyQr = async (req, res, next) => {
     }
 };
 
-// @desc Staff scan: who owns this code, and that guest's bookings and tickets for today (read only, marks nothing)
+// @desc Staff scan: who owns this code, that guest's bookings and tickets for today, and today's visit stamp (the only thing it writes)
 // @route POST /api/guests/scan   body: { code }
 // @access Admin only, rate limited. An unknown or malformed code gets the same not-found answer, so the endpoint
 //         never reveals whether a guest exists.
@@ -710,10 +724,20 @@ const scanGuestQr = async (req, res, next) => {
             guestName: b.guestName || ""
         }));
 
+        // The scan earns today's visit stamp (one per guest per Egypt day, atomic); a repeat scan the same day counts nothing
+        const stamp = await recordScanStamp(guest, { by: (req.user && req.user.name) || (req.guest && req.guest.name) || "Admin" });
+        let goal = 5;
+        let rewards = [];
+        try { goal = (await LoyaltySettings.getSettings()).visitStampsGoal || 5; } catch (e) { /* default */ }
+        try { rewards = await syncEarnedRewards(guest._id, stamp.count); } catch (e) { /* rewards are shown on the next scan */ }
+
         res.status(200).json({
             success: true,
             data: {
+                stamp: { ...stamp, goal },
+                rewards,
                 guest: {
+                    _id: guest._id,
                     name: guest.name, phone: guest.phone, email: guest.email || "", points: guest.points || 0,
                     isVip: !!guest.isVip, isBlocked: !!guest.isBlocked,
                     children: (guest.children || []).map((c) => ({ name: c.name, age: c.age, dob: c.dob || "" }))

@@ -18,6 +18,7 @@ const menuOrderModel = require("../menu/orderModel");
 // @route POST /api/guests
 // @access Private
 const { titlePair } = require("../../utils/bilingualSnapshot");
+const { offerSnapshot } = require("../../utils/offerSnapshot");
 const { normalizePhone } = require("../../utils/accountRules");
 
 // Only these fields can be written through the admin create/edit routes. Role, points, blocking and tokens never can.
@@ -670,7 +671,10 @@ const scanGuestQr = async (req, res, next) => {
 
         const [purchases, tables] = await Promise.all([
             buyingModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], createdAt: { $gte: new Date(start.getTime() - 3600 * 1000), $lt: end } })
-                .select("orderCode status paymentMethod paymentStatus used totalPrice tickets packages createdAt").lean(),
+                .select("orderCode status paymentMethod paymentStatus used totalPrice tickets packages createdAt")
+                .populate({ path: "tickets.ticket", select: "image thumb age ageAr features featuresAr price" })
+                .populate({ path: "packages.package", select: "image age ageAr features featuresAr featuresEn price" })
+                .lean(),
             // today and what is coming next (the booking date is stored as the day, midnight)
             bookingTableModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], date: { $gte: new Date(start.getTime() - 3600 * 1000) } })
                 .sort({ date: 1, time: 1 }).limit(10)
@@ -686,8 +690,8 @@ const scanGuestQr = async (req, res, next) => {
             total: p.totalPrice,
             date: egyptDateOf(new Date(p.createdAt)),
             items: [
-                ...(p.tickets || []).map((t) => ({ title: t.title || t.name, titleAr: t.titleAr || "", titleEn: t.titleEn || "", quantity: t.quantity })),
-                ...(p.packages || []).map((k) => ({ title: k.title || k.name, titleAr: k.titleAr || "", titleEn: k.titleEn || "", quantity: k.quantity }))
+                ...(p.tickets || []).map((t) => ({ title: t.title || t.name, titleAr: t.titleAr || "", titleEn: t.titleEn || "", quantity: t.quantity, unitPrice: t.unitPrice, offer: offerSnapshot(t.ticket) })),
+                ...(p.packages || []).map((k) => ({ title: k.title || k.name, titleAr: k.titleAr || "", titleEn: k.titleEn || "", quantity: k.quantity, unitPrice: k.unitPrice, offer: offerSnapshot(k.package) }))
             ]
         }));
         const bookings = tables.filter((b) => b.status !== "rejected" && b.status !== "cancelled").slice(0, 5).map((b) => ({

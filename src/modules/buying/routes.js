@@ -99,8 +99,9 @@ router.get("/guest/:guestId", ownGuestParam(), getBuyingsByGuestValidator, getBu
 router.get("/:id", ownRecord(byId(buyingModel), own), getBuyingValidator, getBuyingById);
 
 // 11. Redeem / scan pass at turnstile gate by code or ID
-router.patch("/code/:code/redeem", adminOnly, redeemBuyingValidator, redeemBuying);
-router.patch("/:id/redeem", adminOnly, redeemBuyingValidator, redeemBuying);
+// Complete an order at the gate / reception (staff only; the payment must be paid)
+router.patch("/code/:code/redeem", protectGuest, allowedTo("admin", "cashier"), redeemBuyingValidator, redeemBuying);
+router.patch("/:id/redeem", protectGuest, allowedTo("admin", "cashier"), redeemBuyingValidator, redeemBuying);
 
 // 12. Update status / payment status
 router.patch("/:id/status", adminOnly, updateBuyingStatusValidator, updateBuyingStatus);

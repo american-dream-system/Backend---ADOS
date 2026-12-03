@@ -127,8 +127,8 @@ const updateBuyingStatusValidator = [
 
     check("status")
         .optional()
-        .isIn(["pending", "confirmed", "completed", "cancelled"])
-        .withMessage("حالة الطلب غير صحيحة، الخيارات: (pending, confirmed, completed, cancelled)"),
+        .isIn(["pending", "completed", "cancelled"])
+        .withMessage("حالة الطلب غير صحيحة، الخيارات: (pending, completed, cancelled)"),
 
     check("paymentStatus")
         .optional()

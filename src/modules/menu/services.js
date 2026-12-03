@@ -1,3 +1,4 @@
+const { completeBlock, earnsPoints } = require("../../utils/orderRules");
 const fs = require("fs");
 const path = require("path");
 const sharp = require("sharp");
@@ -756,7 +757,8 @@ const updateOrderStatus = async (req, res, next) => {
         const updates = {};
 
         if (status) {
-            const allowedStatuses = ["pending", "confirmed", "preparing", "out_for_delivery", "delivered", "cancelled"];
+            // "Confirmed" is no longer a status: pending, processing (preparing / out for delivery), completed (delivered) or cancelled
+            const allowedStatuses = ["pending", "preparing", "out_for_delivery", "delivered", "cancelled"];
             if (!allowedStatuses.includes(status)) {
                 return res.status(400).json({
                     success: false,
@@ -797,6 +799,15 @@ const updateOrderStatus = async (req, res, next) => {
             query = { orderCode: cleanId };
         }
 
+        // Completing (delivered): only a paid order, never a cancelled one
+        if (updates.status === "delivered") {
+            const current = await menuOrderModel.findOne(query);
+            if (current) {
+                const block = completeBlock({ status: current.status === "delivered" ? "pending" : current.status, paymentStatus: current.paymentStatus }, updates.paymentStatus);
+                if (block) return res.status(409).json({ success: false, code: block.code, message: block.message });
+            }
+        }
+
         const order = await menuOrderModel.findOneAndUpdate(query, updates, { new: true });
 
         if (!order) {
@@ -806,12 +817,9 @@ const updateOrderStatus = async (req, res, next) => {
             });
         }
 
-        // Loyalty points: granted once, only when the money is secured.
-        //   InstaPay / Vodafone Cash -> when the admin marks the payment "paid"
-        //   cash / card on delivery  -> when the order is "delivered" (or marked paid)
+        // Loyalty points: granted once, when the order is completed (delivered) AND its payment is paid, whichever comes last.
         // Revoked if the order is cancelled or the payment fails.
-        const electronic = ["instapay", "vodafone_cash"].includes(order.paymentMethod);
-        const payable = order.paymentStatus === "paid" || (!electronic && order.status === "delivered");
+        const payable = earnsPoints(order);
         const dead = order.status === "cancelled" || order.paymentStatus === "failed";
         if (order.guest && order.totalPoints > 0) {
             if (!dead && payable && order.pointsOnPayment === true) {

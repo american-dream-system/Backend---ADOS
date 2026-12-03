@@ -367,21 +367,29 @@ const updateBookingTable = async (req, res, next) => {
 const updateBookingStatus = async (req, res, next) => {
     try {
         const { status } = req.body;
-        if (!["pending", "confirmed", "cancelled", "completed", "rejected"].includes(status)) {
+        // "Confirmed" is no longer a status of a table reservation
+        if (!["pending", "cancelled", "completed", "rejected"].includes(status)) {
             return res.status(400).json({
                 success: false,
-                message: "Status must be 'pending', 'confirmed', 'cancelled', 'completed' or 'rejected'"
+                message: "Status must be 'pending', 'cancelled', 'completed' or 'rejected'"
             });
         }
 
         // The reason belongs to a rejection only: any other status clears it
         const reason = status === "rejected" ? String(req.body.rejectionReason || "").trim().slice(0, 300) : "";
 
-        const updated = await BookingTable.findByIdAndUpdate(
-            req.params.id,
+        // Completing is claimed atomically: a booking that is already completed (or cancelled / rejected) cannot be completed again
+        const filter = status === "completed"
+            ? { _id: req.params.id, status: { $nin: ["completed", "cancelled", "rejected"] } }
+            : { _id: req.params.id };
+        const updated = await BookingTable.findOneAndUpdate(
+            filter,
             { status, rejectionReason: reason },
             { new: true, runValidators: true }
         ).populate("guest");
+        if (!updated && status === "completed" && await BookingTable.exists({ _id: req.params.id })) {
+            return res.status(409).json({ success: false, code: "ORDER_CHANGED", message: "This reservation was already completed or closed" });
+        }
 
         if (!updated) {
             return res.status(404).json({

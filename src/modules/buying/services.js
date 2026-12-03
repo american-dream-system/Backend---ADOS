@@ -12,7 +12,7 @@ const { verifyToken } = require("../../utils/token");
 const { itemTitlePair, zoneSnapshot } = require("../../utils/bilingualSnapshot");
 const { createAndEmitNotification } = require("../notifications/services");
 const { OrderError, wholeQty, currentPrice, round2, sendOrderError } = require("../../utils/orderPricing");
-const { NEW_STATUS, redeemBlock, earnsPoints } = require("../../utils/orderRules");
+const { NEW_STATUS, completeBlock, earnsPoints } = require("../../utils/orderRules");
 
 // @desc Middleware to resize and save uploaded payment receipt screenshot
 const resizePaymentProofImage = async (req, res, next) => {
@@ -440,8 +440,8 @@ const createBuying = async (req, res, next) => {
                 paymentMethod,
                 paymentStatus: finalPaymentStatus,
                 paymentProof: paymentProof || undefined,
-                // A website order starts pending; only a points-paid order (settled by the server) is confirmed at once
-                status: paymentMethod === "points" ? "confirmed" : NEW_STATUS,
+                // A website order always starts pending (there is no "confirmed" status any more)
+                status: NEW_STATUS,
                 used: false,
                 notes
             });
@@ -573,18 +573,10 @@ const verifyPayment = async (req, res, next) => {
         }
 
         if (action === "approve") {
+            // Approving the receipt marks the payment paid; the order itself is completed separately (points follow the later of the two)
             buying.paymentStatus = "paid";
-            buying.status = "confirmed";
             buying.paymentVerifiedAt = new Date();
             buying.verifiedBy = req.user ? req.user.name : "Admin";
-
-            // Credit reward points to Guest if not credited yet (a points-paid order's totalPoints is what it cost, not what it earned)
-            if (buying.guest && buying.paymentMethod !== "points" && buying.totalPoints > 0 && !buying.pointsAwarded) {
-                await guestModel.findByIdAndUpdate(buying.guest, {
-                    $inc: { points: buying.totalPoints }
-                });
-                buying.pointsAwarded = true;
-            }
         } else if (action === "reject") {
             buying.paymentStatus = "failed";
             buying.status = "cancelled";
@@ -606,6 +598,7 @@ const verifyPayment = async (req, res, next) => {
         }
 
         await buying.save();
+        await awardOrderPointsOnce(buying._id);
 
         const populated = await buyingModel.findById(buying._id)
             .populate("guest")
@@ -640,22 +633,31 @@ const markCashCollected = async (req, res, next) => {
             });
         }
 
-        buying.paymentStatus = "paid";
-        buying.paymentVerifiedAt = new Date();
-        buying.verifiedBy = req.user ? req.user.name : "Cashier";
-        buying.notes = buying.notes
-            ? `${buying.notes} | تم تحصيل النقدية على الوصول بنجاح`
-            : "تم تحصيل النقدية على الوصول بنجاح";
-
-        // Credit points to guest upon actual payment if not already credited
-        if (buying.guest && buying.paymentMethod !== "points" && buying.totalPoints > 0 && !buying.pointsAwarded) {
-            await guestModel.findByIdAndUpdate(buying.guest, {
-                $inc: { points: buying.totalPoints }
+        if (buying.status === "cancelled" || buying.paymentStatus === "paid") {
+            return res.status(409).json({
+                success: false,
+                code: buying.paymentStatus === "paid" ? "ALREADY_PAID" : "ORDER_CANCELLED",
+                message: buying.paymentStatus === "paid" ? "This order is already paid" : "This order is cancelled"
             });
-            buying.pointsAwarded = true;
         }
 
-        await buying.save();
+        const claimedPay = await buyingModel.findOneAndUpdate(
+            { _id: buying._id, paymentStatus: { $ne: "paid" }, status: { $ne: "cancelled" } },
+            {
+                paymentStatus: "paid",
+                paymentVerifiedAt: new Date(),
+                verifiedBy: req.user ? req.user.name : "Cashier",
+                notes: buying.notes
+                    ? `${buying.notes} | تم تحصيل النقدية على الوصول بنجاح`
+                    : "تم تحصيل النقدية على الوصول بنجاح"
+            },
+            { new: true }
+        );
+        if (!claimedPay) {
+            return res.status(409).json({ success: false, code: "ORDER_CHANGED", message: "This order was already paid or changed" });
+        }
+        // Points are credited once, when the order is completed AND paid (this may be the later of the two)
+        await awardOrderPointsOnce(buying._id);
 
         const populated = await buyingModel.findById(buying._id)
             .populate("guest")
@@ -837,15 +839,20 @@ const redeemBuying = async (req, res, next) => {
             });
         }
 
-        const blocked = redeemBlock(buying);
+        const blocked = completeBlock(buying);
         if (blocked) {
             return res.status(409).json({ success: false, message: blocked.message, code: blocked.code, status: buying.status, paymentStatus: buying.paymentStatus, orderCode: buying.orderCode });
         }
 
-        buying.used = true;
-        buying.usedAt = new Date();
-        buying.status = "completed";
-        await buying.save();
+        // Claim the completion atomically: two presses at once complete it only once
+        const claimed = await buyingModel.findOneAndUpdate(
+            { _id: buying._id, used: { $ne: true }, status: { $nin: ["cancelled", "completed"] }, paymentStatus: "paid" },
+            { used: true, usedAt: new Date(), status: "completed" },
+            { new: true }
+        );
+        if (!claimed) {
+            return res.status(409).json({ success: false, message: "This order was already completed or changed", code: "ORDER_CHANGED", orderCode: buying.orderCode });
+        }
         await awardOrderPointsOnce(buying._id);
 
         const populated = await buyingModel.findById(buying._id)
@@ -870,26 +877,40 @@ const redeemBuying = async (req, res, next) => {
 const updateBuyingStatus = async (req, res, next) => {
     try {
         const { status, paymentStatus, notes } = req.body;
+        // "Confirmed" is no longer a status: the order is pending, completed or cancelled
+        if (status && !["pending", "completed", "cancelled"].includes(status)) {
+            return res.status(400).json({ success: false, message: "Status must be pending, completed or cancelled" });
+        }
+        const current = await buyingModel.findById(req.params.id);
+        if (!current) {
+            return res.status(404).json({ success: false, message: "Purchase record not found" });
+        }
         const updates = {};
         if (status) updates.status = status;
         if (paymentStatus) updates.paymentStatus = paymentStatus;
         if (notes !== undefined) updates.notes = notes;
+
+        // Completing: only a paid order, never twice; it does what the gate redeem does (the pass is used)
+        if (status === "completed" && current.status !== "completed") {
+            const blocked = completeBlock(current, paymentStatus);
+            if (blocked) {
+                return res.status(409).json({ success: false, message: blocked.message, code: blocked.code, status: current.status, paymentStatus: current.paymentStatus });
+            }
+            updates.used = true;
+            updates.usedAt = new Date();
+        }
 
         const buying = await buyingModel.findByIdAndUpdate(req.params.id, updates, { new: true })
             .populate("guest")
             .populate("tickets.ticket")
             .populate("packages.package");
 
-        if (!buying) {
-            return res.status(404).json({ success: false, message: "Purchase record not found" });
-        }
-
         // Cancelled, failed or refunded: a points-paid order gives its points back (once)
         const closing = status === "cancelled" || ["failed", "refunded"].includes(paymentStatus);
         if (closing && await refundPointsOrder(buying._id)) {
             buying.pointsRefunded = true;
         }
-        // Confirmed or paid: the loyalty points are credited now (once)
+        // Completed and paid: the loyalty points are credited now (once)
         if (await awardOrderPointsOnce(buying._id)) {
             buying.pointsAwarded = true;
         }

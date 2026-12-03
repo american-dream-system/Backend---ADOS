@@ -104,8 +104,8 @@ const updateBookingStatusValidator = [
 
     check("status")
         .notEmpty().withMessage("حالة الحجز مطلوبة")
-        .isIn(["pending", "confirmed", "cancelled", "completed", "rejected"])
-        .withMessage("حالة الحجز يجب أن تكون إحدى القيم التالية: (pending, confirmed, cancelled, completed, rejected)"),
+        .isIn(["pending", "cancelled", "completed", "rejected"])
+        .withMessage("حالة الحجز يجب أن تكون إحدى القيم التالية: (pending, cancelled, completed, rejected)"),
 
     check("rejectionReason")
         .optional({ values: "null" })

@@ -683,19 +683,36 @@ const scanGuestQr = async (req, res, next) => {
         const end = new Date(start.getTime() + 24 * 60 * 60 * 1000 + 60 * 60 * 1000); // slack for summer time, trimmed below
         const sameDay = (d) => d && egyptDateOf(new Date(d)) === today;
 
-        const [purchases, tables] = await Promise.all([
-            buyingModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], createdAt: { $gte: new Date(start.getTime() - 3600 * 1000), $lt: end } })
+        // Everything of this guest that is still pending, across ALL their orders (any date): Play Zone orders (every ticket
+        // and pass line) and table reservations. Completed ones are only counted; cancelled ones are not shown.
+        const owner = { $or: [{ guest: guest._id }, { guestPhone: guest.phone }] };
+        const [purchases, tables, completedPurchases, completedTables] = await Promise.all([
+            buyingModel.find({ ...owner, status: "pending" })
+                .sort({ createdAt: -1 })
                 .select("orderCode status paymentMethod paymentStatus used totalPrice tickets packages createdAt")
                 .populate({ path: "tickets.ticket", select: "image thumb age ageAr features featuresAr price" })
                 .populate({ path: "packages.package", select: "image age ageAr features featuresAr featuresEn price" })
                 .lean(),
-            // today and what is coming next (the booking date is stored as the day, midnight)
-            bookingTableModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], date: { $gte: new Date(start.getTime() - 3600 * 1000) } })
-                .sort({ date: 1, time: 1 }).limit(10)
-                .select("bookingCode status date time area tableNameEn tableNameAr numberOfPerson adults children highChair guestName").lean()
+            bookingTableModel.find({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], status: "pending" })
+                .sort({ date: 1, time: 1 })
+                .select("bookingCode status date time area tableNameEn tableNameAr numberOfPerson adults children highChair guestName")
+                .lean(),
+            buyingModel.countDocuments({ ...owner, status: "completed" }),
+            bookingTableModel.countDocuments({ $or: [{ guest: guest._id }, { guestPhone: guest.phone }], status: "completed" })
         ]);
 
-        const tickets = purchases.filter((p) => sameDay(p.createdAt)).map((p) => ({
+        const lineOf = (kind, l, ref) => {
+            const qty = Number(l.quantity) || 1;
+            const unit = Number(l.unitPrice) || 0;
+            return {
+                kind,
+                title: l.title || l.name, titleAr: l.titleAr || "", titleEn: l.titleEn || "",
+                quantity: qty, unitPrice: unit, totalPrice: Number(l.totalPrice) || unit * qty,
+                offer: offerSnapshot(ref)
+            };
+        };
+        const tickets = purchases.map((p) => ({
+            _id: p._id,
             orderCode: p.orderCode,
             status: p.status,
             paymentMethod: p.paymentMethod,
@@ -704,11 +721,12 @@ const scanGuestQr = async (req, res, next) => {
             total: p.totalPrice,
             date: egyptDateOf(new Date(p.createdAt)),
             items: [
-                ...(p.tickets || []).map((t) => ({ title: t.title || t.name, titleAr: t.titleAr || "", titleEn: t.titleEn || "", quantity: t.quantity, unitPrice: t.unitPrice, offer: offerSnapshot(t.ticket) })),
-                ...(p.packages || []).map((k) => ({ title: k.title || k.name, titleAr: k.titleAr || "", titleEn: k.titleEn || "", quantity: k.quantity, unitPrice: k.unitPrice, offer: offerSnapshot(k.package) }))
+                ...(p.tickets || []).map((t) => lineOf("ticket", t, t.ticket)),
+                ...(p.packages || []).map((k) => lineOf("package", k, k.package))
             ]
         }));
-        const bookings = tables.filter((b) => b.status !== "rejected" && b.status !== "cancelled").slice(0, 5).map((b) => ({
+        const bookings = tables.map((b) => ({
+            _id: b._id,
             bookingCode: b.bookingCode,
             status: b.status,
             date: egyptDateOf(new Date(b.date)),
@@ -744,7 +762,8 @@ const scanGuestQr = async (req, res, next) => {
                 },
                 today,
                 tickets,
-                bookings
+                bookings,
+                completedCount: completedPurchases + completedTables
             }
         });
     } catch (error) {

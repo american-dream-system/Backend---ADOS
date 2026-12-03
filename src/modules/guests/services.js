@@ -249,6 +249,7 @@ const getGuestFullHistory = async (req, res, next) => {
                 .sort({ createdAt: -1 })
                 .lean(),
             tripModel.find({ $or: tripFilter })
+                .select("-entryToken -entryCode -entryScans")
                 .sort({ createdAt: -1 })
                 .lean(),
             eventModel.find({ $or: eventFilter })
@@ -261,7 +262,7 @@ const getGuestFullHistory = async (req, res, next) => {
                 .sort({ createdAt: -1 })
                 .lean(),
             // Booking requests from the Birthday, Family and Meetings pages (never payable: shown here with code and status)
-            requestFilter.length ? eventRequestModel.find({ $or: requestFilter }).sort({ createdAt: -1 }).lean() : []
+            requestFilter.length ? eventRequestModel.find({ $or: requestFilter }).select("-entryToken -entryCode -entryScans").sort({ createdAt: -1 }).lean() : []
         ]);
 
         // Check if guest or any transaction exists

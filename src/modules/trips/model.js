@@ -1,3 +1,4 @@
+const { entryFields, hideEntry } = require("../../utils/entryCodes");
 const { idempotencyIndex } = require("../../utils/idempotency");
 const mongoose = require("mongoose");
 
@@ -123,8 +124,12 @@ const tripBookingSchema = new mongoose.Schema({
     paymentStatus: {
         type: String,
         enum: ["pending", "pending_verification", "paid", "failed", "refunded"]
-    }
+    },
+
+    // Entry QR of the booking (one for the whole group): see utils/entryCodes.js
+    ...entryFields()
 }, { timestamps: true });
+hideEntry(tripBookingSchema);
 
 // Indexing for search & queries
 tripBookingSchema.index({ tripDate: 1, shift: 1 });

@@ -14,6 +14,9 @@ const MIN_MEETING = 10;
 const MAX_MEETING = 300;
 
 const { NEW_STATUS, NEW_PAYMENT_STATUS, PAYMENT_STATUSES } = require("../../utils/orderRules");
+const { freshEntry } = require("../../utils/entryCodes");
+const TripBooking = require("../trips/model");
+const entryOf = (doc) => (doc && doc.entryToken ? { token: doc.entryToken, code: doc.entryCode } : null);
 const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
 
 const generateCode = async (kind) => {
@@ -216,11 +219,12 @@ const createEventRequest = async (req, res, next) => {
         const bookingCode = await generateCode(kind);
         let created;
         try {
-            created = await EventRequest.create({ ...doc, bookingCode, status: NEW_STATUS, paymentStatus: NEW_PAYMENT_STATUS, idempotencyKey: idemKey || undefined });
+            const entry = await freshEntry(EventRequest, TripBooking);
+            created = await EventRequest.create({ ...doc, ...entry, bookingCode, status: NEW_STATUS, paymentStatus: NEW_PAYMENT_STATUS, idempotencyKey: idemKey || undefined });
         } catch (createErr) {
             if (idemKey && isIdempotencyClash(createErr)) {
                 const previous = await EventRequest.findOne({ idempotencyKey: idemKey });
-                if (previous) return res.status(200).json({ success: true, message: "Booking request saved", data: previous });
+                if (previous) return res.status(200).json({ success: true, message: "Booking request saved", data: previous, entry: entryOf(previous) });
             }
             throw createErr;
         }
@@ -240,7 +244,8 @@ const createEventRequest = async (req, res, next) => {
             console.error("[createEventRequest] Notification error:", notifErr.message);
         }
 
-        res.status(201).json({ success: true, message: "Booking request saved", data: created });
+        // The submitter gets the booking's entry QR at once (even while it is pending); it is not part of the booking JSON
+        res.status(201).json({ success: true, message: "Booking request saved", data: created, entry: entryOf(created) });
     } catch (error) {
         if (error && error.expose) return res.status(error.status).json({ success: false, message: error.message });
         next(error);
@@ -261,7 +266,7 @@ const getEventRequests = async (req, res, next) => {
         const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
         const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
         const [data, total] = await Promise.all([
-            EventRequest.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+            EventRequest.find(filter).select("-entryToken -entryCode -entryScans").sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
             EventRequest.countDocuments(filter),
         ]);
         res.status(200).json({ success: true, data, total, page, pages: Math.ceil(total / limit) });

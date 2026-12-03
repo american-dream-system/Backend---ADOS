@@ -1,3 +1,4 @@
+const { entryFields, hideEntry } = require("../../utils/entryCodes");
 const mongoose = require("mongoose");
 const { idempotencyIndex } = require("../../utils/idempotency");
 
@@ -60,10 +61,12 @@ const eventRequestSchema = new mongoose.Schema(
         totalPrice: { type: Number, default: null },
         snapshot: { type: snapshotSchema, default: () => ({}) },
         lang: { type: String, enum: ["ar", "en"], default: "ar" },
+        ...entryFields(),
     },
     { timestamps: true }
 );
 
+hideEntry(eventRequestSchema);
 eventRequestSchema.index({ status: 1, createdAt: -1 });
 eventRequestSchema.index({ idempotencyKey: 1 }, idempotencyIndex);
 

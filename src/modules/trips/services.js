@@ -4,6 +4,9 @@ const Guest = require("../guests/model");
 const { createAndEmitNotification } = require("../notifications/services");
 const mongoose = require("mongoose");
 const { NEW_STATUS, NEW_PAYMENT_STATUS, PAYMENT_STATUSES } = require("../../utils/orderRules");
+const { freshEntry } = require("../../utils/entryCodes");
+const EventRequest = require("../eventRequests/model");
+const entryOf = (doc) => (doc && doc.entryToken ? { token: doc.entryToken, code: doc.entryCode } : null);
 const TripOffer = require("./offerModel");
 const { mediaUrl, removeMediaFile } = require("../../utils/mediaFiles");
 const { normalizeImagePath } = require("../../utils/mediaPath");
@@ -140,7 +143,7 @@ const createTripQuote = async (req, res) => {
         if (idemKey) {
             const previous = await TripBooking.findOne({ idempotencyKey: idemKey }).populate("guest", "name phone email");
             if (previous) {
-                return res.status(200).json({ success: true, message: "تم حفظ طلب عرض سعر / حجز الرحلة بنجاح", trip: previous });
+                return res.status(200).json({ success: true, message: "تم حفظ طلب عرض سعر / حجز الرحلة بنجاح", trip: previous, entry: entryOf(previous) });
             }
         }
 
@@ -224,13 +227,14 @@ const createTripQuote = async (req, res) => {
             quotationScreenshot,
             notes,
             status,
-            paymentStatus: NEW_PAYMENT_STATUS
+            paymentStatus: NEW_PAYMENT_STATUS,
+            ...(await freshEntry(TripBooking, EventRequest))
         });
         } catch (createErr) {
             if (idemKey && isIdempotencyClash(createErr)) {
                 const previous = await TripBooking.findOne({ idempotencyKey: idemKey }).populate("guest", "name phone email");
                 if (previous) {
-                    return res.status(200).json({ success: true, message: "تم حفظ طلب عرض سعر / حجز الرحلة بنجاح", trip: previous });
+                    return res.status(200).json({ success: true, message: "تم حفظ طلب عرض سعر / حجز الرحلة بنجاح", trip: previous, entry: entryOf(previous) });
                 }
             }
             throw createErr;
@@ -267,7 +271,9 @@ const createTripQuote = async (req, res) => {
         return res.status(201).json({
             success: true,
             message: "تم حفظ طلب عرض سعر / حجز الرحلة بنجاح",
-            trip: populated
+            trip: populated,
+            // The submitter gets the booking's entry QR at once (not part of the booking JSON)
+            entry: entryOf(populated)
         });
     } catch (error) {
         if (sendOrderError(res, error)) return;

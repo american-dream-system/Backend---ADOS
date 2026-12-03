@@ -85,6 +85,63 @@ const fakeRes = () => {
         assert.notStrictEqual(a, c.randomBytes(24).toString("base64url"));
     });
 
+    // ---- the short personal code ----
+    const svc = require("../modules/guests/services");
+    await test("short code: 8 readable characters, no look-alikes, random", () => {
+        const seen = new Set();
+        for (let i = 0; i < 2000; i += 1) {
+            const c = svc.newShortCode();
+            assert.match(c, /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
+            seen.add(c);
+        }
+        assert.ok(seen.size > 1990, "practically no repeats in 2000 draws");
+    });
+    await test("short code: unique at the database and hidden from the normal guest JSON", () => {
+        const idx = guestModel.schema.path("shortCode");
+        assert.ok(idx.options.unique, "unique index");
+        const g = new guestModel({ name: "A", phone: "01000000000", age: "30", gender: "male", shortCode: "ABCD2345" });
+        assert.strictEqual(g.toJSON().shortCode, undefined);
+    });
+    await test("manual entry is forgiving: case, spaces and dashes", () => {
+        for (const typed of ["ABCD2345", "abcd2345", "ABCD-2345", "abcd 2345", " a b c d - 2 3 4 5 "]) assert.strictEqual(svc.normalizeShortCode(typed), "ABCD2345", typed);
+        for (const bad of ["", "ABCD234", "ABCD23456", "ABCD234O", "ABCD2341", "ABCD-2345-6", null, undefined]) assert.strictEqual(svc.normalizeShortCode(bad), "", String(bad));
+    });
+    await test("scan: a short code, typed any way, returns the guest like the long code does (and the QR value still works)", async () => {
+        const Guest = guestModel;
+        const asked = [];
+        Guest.findOne = (q) => ({ select: () => ({ lean: async () => { asked.push(q); return null; } }) });
+        for (const typed of ["ABCD-2345", "abcd 2345", "abcd2345"]) {
+            const res = fakeRes();
+            await scanGuestQr({ body: { code: typed } }, res, (e) => { throw e; });
+        }
+        assert.deepStrictEqual(asked, [{ shortCode: "ABCD2345" }, { shortCode: "ABCD2345" }, { shortCode: "ABCD2345" }]);
+        asked.length = 0;
+        const res = fakeRes();
+        await scanGuestQr({ body: { code: KNOWN } }, res, (e) => { throw e; });
+        assert.deepStrictEqual(asked, [{ qrCode: KNOWN }], "the long QR code is looked up exactly as before, case kept");
+        asked.length = 0;
+        const lower = KNOWN.slice(0, 31) + "b";
+        await scanGuestQr({ body: { code: lower } }, fakeRes(), (e) => { throw e; });
+        assert.deepStrictEqual(asked, [{ qrCode: lower }], "the long code is never case-folded");
+    });
+    await test("own code: the short code is created once, kept, and retried when it collides", async () => {
+        let stored = { _id: "g1", qrCode: "Q".repeat(32), name: "G" };
+        let updates = 0;
+        guestModel.findById = (id) => ({ select: () => ({ lean: async () => ({ ...stored }) }) });
+        guestModel.updateOne = async (q, u) => {
+            updates += 1;
+            if (updates === 1) { const e = new Error("dup"); e.code = 11000; throw e; } // the first draw belongs to another guest
+            if (q.shortCode && q.shortCode.$exists === false && !stored.shortCode) stored.shortCode = u.$set.shortCode;
+        };
+        const mine = async () => { const r = fakeRes(); await svc.getMyQr({ guest: { _id: "g1" } }, r, (e) => { throw e; }); return r; };
+        const first = await mine();
+        assert.strictEqual(first.code, 200);
+        assert.match(first.body.data.shortCode, /^[A-Z2-9]{8}$/);
+        assert.strictEqual(first.body.data.code, "Q".repeat(32), "the old QR value is unchanged");
+        const second = await mine();
+        assert.strictEqual(second.body.data.shortCode, first.body.data.shortCode, "stable: never changes");
+    });
+
     console.log(failed ? `\n${failed} failed` : "\nall passed");
     process.exit(failed ? 1 : 0);
 })();

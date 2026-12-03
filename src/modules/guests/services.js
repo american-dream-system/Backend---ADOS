@@ -640,12 +640,30 @@ const getAllGuestsSummary = async (req, res, next) => {
 const QR_SHAPE = /^[A-Za-z0-9_-]{32}$/;
 const newQrCode = () => crypto.randomBytes(24).toString("base64url"); // 32 characters, 192 random bits
 
+// The short personal code: 8 characters from an alphabet without look-alikes (no 0 O 1 I L), shown as ABCD-EFGH.
+// Staff may type it with any case, spaces or dashes; the stored value is the plain 8 characters.
+const SHORT_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const SHORT_SHAPE = /^[A-HJKM-NP-Z2-9]{8}$/;
+const newShortCode = () => {
+    let out = "";
+    while (out.length < 8) {
+        const b = crypto.randomBytes(1)[0];
+        if (b < 248) out += SHORT_ALPHABET[b % SHORT_ALPHABET.length]; // 248 = 8 x 31: no modulo bias
+    }
+    return out;
+};
+// What a staff member typed (or a scan read) -> the stored short code, or "" when it is not one
+const normalizeShortCode = (raw) => {
+    const plain = String(raw || "").replace(/[\s-]/g, "").toUpperCase();
+    return SHORT_SHAPE.test(plain) ? plain : "";
+};
+
 // @desc The signed-in guest's own QR code, created on first use (existing guests get theirs here too)
 // @route GET /api/guests/me/qr
 // @access Private (the token decides whose code it is; nothing in the request names a guest)
 const getMyQr = async (req, res, next) => {
     try {
-        const me = await guestModel.findById(req.guest._id).select("qrCode name").lean();
+        const me = await guestModel.findById(req.guest._id).select("qrCode shortCode name").lean();
         if (!me) return res.status(404).json({ success: false, message: "Account not found" });
         let code = me.qrCode;
         for (let attempt = 0; !code && attempt < 5; attempt += 1) {
@@ -659,7 +677,19 @@ const getMyQr = async (req, res, next) => {
             }
         }
         if (!code) return res.status(500).json({ success: false, message: "Could not create the code" });
-        res.status(200).json({ success: true, data: { code, name: me.name } });
+        // The short code is created the first time it is needed (existing guests get theirs here), never replaced afterwards
+        let shortCode = me.shortCode;
+        for (let attempt = 0; !shortCode && attempt < 8; attempt += 1) {
+            try {
+                await guestModel.updateOne({ _id: me._id, shortCode: { $exists: false } }, { $set: { shortCode: newShortCode() } });
+                const again = await guestModel.findById(me._id).select("shortCode").lean();
+                shortCode = again && again.shortCode;
+            } catch (err) {
+                if (!(err && err.code === 11000)) throw err; // that short code belongs to someone else: draw another
+            }
+        }
+        if (!shortCode) return res.status(500).json({ success: false, message: "Could not create the code" });
+        res.status(200).json({ success: true, data: { code, shortCode, name: me.name } });
     } catch (error) {
         next(error);
     }
@@ -671,10 +701,13 @@ const getMyQr = async (req, res, next) => {
 //         never reveals whether a guest exists.
 const scanGuestQr = async (req, res, next) => {
     try {
-        const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+        const typed = typeof req.body?.code === "string" ? req.body.code.trim() : "";
         const notFound = () => res.status(404).json({ success: false, message: "Code not found / الكود غير موجود" });
-        if (!QR_SHAPE.test(code)) return notFound();
-        const guest = await guestModel.findOne({ qrCode: code }).select("name phone email points isVip isBlocked children").lean();
+        // The long personal code (what the QR holds, case-sensitive) or the short readable one (any case, spaces or dashes)
+        const longCode = typed.replace(/\s/g, "");
+        const short = QR_SHAPE.test(longCode) ? "" : normalizeShortCode(typed);
+        if (!QR_SHAPE.test(longCode) && !short) return notFound();
+        const guest = await guestModel.findOne(short ? { shortCode: short } : { qrCode: longCode }).select("name phone email points isVip isBlocked children").lean();
         if (!guest) return notFound();
 
         // "today" in Egypt time
@@ -822,6 +855,8 @@ module.exports = {
     setMyFavorite,
     getMyQr,
     scanGuestQr,
+    newShortCode,
+    normalizeShortCode,
     createGuest,
     getAllGuests,
     getGuestById,

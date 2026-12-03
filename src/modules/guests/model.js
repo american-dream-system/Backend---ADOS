@@ -86,6 +86,13 @@ const guestSchema = new Schema({
         unique: true,
         sparse: true
     },
+    // A short, readable personal code (8 characters, no look-alikes) for typing or reading aloud when the camera fails.
+    // Made once on the server when the guest first shows their code, never changed, unique. Same rules as qrCode.
+    shortCode: {
+        type: String,
+        unique: true,
+        sparse: true
+    },
     passwordChangedAt: {
         type: Date
     },
@@ -147,6 +154,7 @@ guestSchema.methods.toJSON = function() {
     delete obj.passwordResetCode;
     delete obj.refreshToken;
     delete obj.qrCode;
+    delete obj.shortCode;
     delete obj.favorites;
     return withChildAges(obj);
 };

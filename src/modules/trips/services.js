@@ -3,6 +3,7 @@ const TripBooking = require("./model");
 const Guest = require("../guests/model");
 const { createAndEmitNotification } = require("../notifications/services");
 const mongoose = require("mongoose");
+const { NEW_STATUS, NEW_PAYMENT_STATUS, PAYMENT_STATUSES } = require("../../utils/orderRules");
 const TripOffer = require("./offerModel");
 const { mediaUrl, removeMediaFile } = require("../../utils/mediaFiles");
 const { normalizeImagePath } = require("../../utils/mediaPath");
@@ -150,8 +151,8 @@ const createTripQuote = async (req, res) => {
             });
         }
 
-        // A client may only open a booking as a quote / inquiry; staff confirm it later
-        const status = ["quote_generated", "inquiry", "pending"].includes(requestedStatus) ? requestedStatus : "quote_generated";
+        // A website booking always starts pending (status and payment); staff confirm it and set the payment later. Any status sent is ignored.
+        const status = NEW_STATUS;
         // The price per student is the offer's price on the server; any price sent by the client is ignored
         const matchedOffer = await offerOrFail(offerId);
         const studentsNum = studentsOf(studentsCount, matchedOffer.minStudents || 15);
@@ -222,7 +223,8 @@ const createTripQuote = async (req, res) => {
             totalPrice,
             quotationScreenshot,
             notes,
-            status
+            status,
+            paymentStatus: NEW_PAYMENT_STATUS
         });
         } catch (createErr) {
             if (idemKey && isIdempotencyClash(createErr)) {
@@ -483,14 +485,20 @@ const updateTripBooking = async (req, res) => {
 // @access Staff
 const updateTripStatus = async (req, res) => {
     try {
-        const { status } = req.body;
-        if (!status) {
+        const { status, paymentStatus } = req.body;
+        if (!status && !paymentStatus) {
             return res.status(400).json({ success: false, message: "يرجى تحديد الحالة الجديدة" });
         }
+        if (paymentStatus !== undefined && !PAYMENT_STATUSES.includes(paymentStatus)) {
+            return res.status(400).json({ success: false, message: "Invalid payment status" });
+        }
+        const updates = {};
+        if (status) updates.status = status;
+        if (paymentStatus) updates.paymentStatus = paymentStatus;
 
         const updated = await TripBooking.findByIdAndUpdate(
             req.params.id,
-            { status },
+            updates,
             { new: true, runValidators: true }
         ).populate("guest", "name phone email");
 
@@ -500,7 +508,7 @@ const updateTripStatus = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: `تم تحديث حالة الرحلة إلى '${status}' بنجاح`,
+            message: status ? `تم تحديث حالة الرحلة إلى '${status}' بنجاح` : "Payment status updated",
             trip: updated
         });
     } catch (error) {

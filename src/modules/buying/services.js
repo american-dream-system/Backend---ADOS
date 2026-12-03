@@ -12,6 +12,7 @@ const { verifyToken } = require("../../utils/token");
 const { itemTitlePair, zoneSnapshot } = require("../../utils/bilingualSnapshot");
 const { createAndEmitNotification } = require("../notifications/services");
 const { OrderError, wholeQty, currentPrice, round2, sendOrderError } = require("../../utils/orderPricing");
+const { NEW_STATUS, redeemBlock, earnsPoints } = require("../../utils/orderRules");
 
 // @desc Middleware to resize and save uploaded payment receipt screenshot
 const resizePaymentProofImage = async (req, res, next) => {
@@ -66,6 +67,23 @@ const revokeEarnedPoints = (guestId, amount) =>
     guestModel.findByIdAndUpdate(guestId, [
         { $set: { points: { $max: [0, { $subtract: [{ $ifNull: ["$points", 0] }, amount] }] } } }
     ]);
+
+// Credit the order's loyalty points to the guest, once: the flag is claimed first by a conditional update, so repeated
+// status changes (or two at once) never pay twice. Only when the order is confirmed or paid (earnsPoints).
+const awardOrderPointsOnce = async (buyingId) => {
+    const order = await buyingModel.findById(buyingId);
+    if (!order || !order.guest || order.paymentMethod === "points" || !(order.totalPoints > 0) || order.pointsAwarded) return false;
+    if (!earnsPoints(order)) return false;
+    const claimed = await buyingModel.findOneAndUpdate({ _id: order._id, pointsAwarded: { $ne: true } }, { pointsAwarded: true }, { new: true });
+    if (!claimed) return false;
+    try {
+        await guestModel.findByIdAndUpdate(claimed.guest, { $inc: { points: claimed.totalPoints } });
+    } catch (err) {
+        await buyingModel.findByIdAndUpdate(claimed._id, { pointsAwarded: false });
+        throw err;
+    }
+    return true;
+};
 
 const generateOrderCode = async () => {
     let unique = false;
@@ -385,19 +403,8 @@ const createBuying = async (req, res, next) => {
             totalPoints = calculatedEarned > 0 ? calculatedEarned : itemsEarned;
         }
 
-        // Credit earned points to the guest upon placing order
-        let pointsAwarded = false;
-        if (paymentMethod !== "points" && totalPoints > 0 && resolvedGuest) {
-            const updatedGuest = await guestModel.findByIdAndUpdate(
-                resolvedGuest._id,
-                { $inc: { points: totalPoints } },
-                { new: true }
-            );
-            if (updatedGuest) {
-                pointsAwarded = true;
-                guestLatestPoints = updatedGuest.points;
-            }
-        }
+        // Points are not given at creation: the order starts pending, and they are credited once when it is confirmed or paid
+        const pointsAwarded = false;
 
         // Auto-determine paymentStatus based on method & receipt presence
         // A client may only ask for "pending" / "pending_verification"; "paid" is set by the server (points) or by staff
@@ -433,7 +440,8 @@ const createBuying = async (req, res, next) => {
                 paymentMethod,
                 paymentStatus: finalPaymentStatus,
                 paymentProof: paymentProof || undefined,
-                status: "confirmed",
+                // A website order starts pending; only a points-paid order (settled by the server) is confirmed at once
+                status: paymentMethod === "points" ? "confirmed" : NEW_STATUS,
                 used: false,
                 notes
             });
@@ -829,10 +837,16 @@ const redeemBuying = async (req, res, next) => {
             });
         }
 
+        const blocked = redeemBlock(buying);
+        if (blocked) {
+            return res.status(409).json({ success: false, message: blocked.message, code: blocked.code, status: buying.status, paymentStatus: buying.paymentStatus, orderCode: buying.orderCode });
+        }
+
         buying.used = true;
         buying.usedAt = new Date();
         buying.status = "completed";
         await buying.save();
+        await awardOrderPointsOnce(buying._id);
 
         const populated = await buyingModel.findById(buying._id)
             .populate("guest")
@@ -874,6 +888,10 @@ const updateBuyingStatus = async (req, res, next) => {
         const closing = status === "cancelled" || ["failed", "refunded"].includes(paymentStatus);
         if (closing && await refundPointsOrder(buying._id)) {
             buying.pointsRefunded = true;
+        }
+        // Confirmed or paid: the loyalty points are credited now (once)
+        if (await awardOrderPointsOnce(buying._id)) {
+            buying.pointsAwarded = true;
         }
 
         res.status(200).json({

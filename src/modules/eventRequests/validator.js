@@ -25,7 +25,8 @@ const createEventRequestValidator = [
 
 const statusValidator = [
     check("id").isMongoId().withMessage("Invalid booking id"),
-    check("status").isIn(["pending", "confirmed", "completed", "cancelled", "rejected"]).withMessage("Invalid status"),
+    check("status").optional().isIn(["pending", "confirmed", "completed", "cancelled", "rejected"]).withMessage("Invalid status"),
+    check("paymentStatus").optional().isIn(["pending", "pending_verification", "paid", "failed", "refunded"]).withMessage("Invalid payment status"),
     check("rejectionReason").optional({ values: "null" }).isString().isLength({ max: 300 }),
     validatorMiddleware,
 ];

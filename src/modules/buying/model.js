@@ -132,7 +132,7 @@ const buyingSchema = new mongoose.Schema({
     status: {
         type: String,
         enum: ["pending", "confirmed", "completed", "cancelled"],
-        default: "confirmed"
+        default: "pending"
     },
     used: {
         type: Boolean,

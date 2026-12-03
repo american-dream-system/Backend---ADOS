@@ -13,6 +13,7 @@ const MAX_BIRTHDAY_GUESTS = 25;
 const MIN_MEETING = 10;
 const MAX_MEETING = 300;
 
+const { NEW_STATUS, NEW_PAYMENT_STATUS, PAYMENT_STATUSES } = require("../../utils/orderRules");
 const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
 
 const generateCode = async (kind) => {
@@ -215,7 +216,7 @@ const createEventRequest = async (req, res, next) => {
         const bookingCode = await generateCode(kind);
         let created;
         try {
-            created = await EventRequest.create({ ...doc, bookingCode, status: "pending", idempotencyKey: idemKey || undefined });
+            created = await EventRequest.create({ ...doc, bookingCode, status: NEW_STATUS, paymentStatus: NEW_PAYMENT_STATUS, idempotencyKey: idemKey || undefined });
         } catch (createErr) {
             if (idemKey && isIdempotencyClash(createErr)) {
                 const previous = await EventRequest.findOne({ idempotencyKey: idemKey });
@@ -269,22 +270,29 @@ const getEventRequests = async (req, res, next) => {
     }
 };
 
-// @route PATCH /api/event-requests/:id/status   (admin)  body: { status, rejectionReason? }
+// @route PATCH /api/event-requests/:id/status   (admin)  body: { status?, paymentStatus?, rejectionReason? }
 const updateEventRequestStatus = async (req, res, next) => {
     try {
-        const { status } = req.body || {};
-        if (!STATUSES.includes(status)) {
+        const { status, paymentStatus } = req.body || {};
+        if (status === undefined && paymentStatus === undefined) {
+            return res.status(400).json({ success: false, message: "Send a status or a payment status" });
+        }
+        if (status !== undefined && !STATUSES.includes(status)) {
             return res.status(400).json({ success: false, message: `Status must be one of: ${STATUSES.join(", ")}` });
         }
-        // The reason belongs to a rejection only: any other status clears it
-        const reason = status === "rejected" ? String(req.body.rejectionReason || "").trim().slice(0, 300) : "";
-        const updated = await EventRequest.findByIdAndUpdate(
-            req.params.id,
-            { status, rejectionReason: reason },
-            { new: true, runValidators: true }
-        );
+        if (paymentStatus !== undefined && !PAYMENT_STATUSES.includes(paymentStatus)) {
+            return res.status(400).json({ success: false, message: "Invalid payment status" });
+        }
+        const updates = {};
+        if (status !== undefined) {
+            // The reason belongs to a rejection only: any other status clears it
+            updates.status = status;
+            updates.rejectionReason = status === "rejected" ? String(req.body.rejectionReason || "").trim().slice(0, 300) : "";
+        }
+        if (paymentStatus !== undefined) updates.paymentStatus = paymentStatus;
+        const updated = await EventRequest.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
         if (!updated) return res.status(404).json({ success: false, message: "Booking request not found" });
-        res.status(200).json({ success: true, message: `Status updated to '${status}'`, data: updated });
+        res.status(200).json({ success: true, message: status ? `Status updated to '${status}'` : "Payment status updated", data: updated });
     } catch (error) {
         next(error);
     }

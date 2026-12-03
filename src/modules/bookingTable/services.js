@@ -1,5 +1,6 @@
 const { normalizeKey, isIdempotencyClash } = require("../../utils/idempotency");
 const mongoose = require("mongoose");
+const { NEW_STATUS } = require("../../utils/orderRules");
 const RestaurantTable = require("../restaurantTables/model").Table;
 const BookingTable = require("./model");
 const Guest = require("../guests/model");
@@ -40,7 +41,6 @@ const createBookingTable = async (req, res, next) => {
             children,
             highChair,
             notes = "",
-            status = "pending",
             idempotencyKey
         } = req.body;
         const idemKey = normalizeKey(idempotencyKey);
@@ -160,7 +160,8 @@ const createBookingTable = async (req, res, next) => {
             children: childrenCount,
             highChair: highChairRequested,
             notes,
-            status
+            // A website booking always starts pending; the admin confirms it
+            status: NEW_STATUS
         });
         } catch (createErr) {
             if (idemKey && isIdempotencyClash(createErr)) {

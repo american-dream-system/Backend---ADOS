@@ -31,6 +31,8 @@ const eventRequestSchema = new mongoose.Schema(
             enum: ["pending", "confirmed", "completed", "cancelled", "rejected"],
             default: "pending",
         },
+        // Payment: "pending" when the website creates the request, then set by staff. Older requests have none.
+        paymentStatus: { type: String, enum: ["pending", "pending_verification", "paid", "failed", "refunded"] },
         // Optional reason the admin gives when rejecting a request
         rejectionReason: { type: String, trim: true, maxlength: 300, default: "" },
 

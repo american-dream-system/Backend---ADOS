@@ -57,10 +57,13 @@ const updateTripStatusValidator = [
     check("id")
         .isMongoId().withMessage("معرف الرحلة غير صالح"),
     check("status")
-        .notEmpty().withMessage("الحالة مطلوبة")
+        .optional()
         .customSanitizer(val => typeof val === "string" ? val.toLowerCase() : val)
         .isIn(["quote_generated", "inquiry", "pending", "confirmed", "completed", "cancelled"])
         .withMessage("حالة الرحلة غير صالحة"),
+    check("paymentStatus")
+        .optional()
+        .isIn(["pending", "pending_verification", "paid", "failed", "refunded"]).withMessage("Invalid payment status"),
     validatorMiddleware
 ];
 

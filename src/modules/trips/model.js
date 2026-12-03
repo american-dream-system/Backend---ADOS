@@ -117,6 +117,12 @@ const tripBookingSchema = new mongoose.Schema({
         type: String,
         enum: ["quote_generated", "inquiry", "pending", "confirmed", "completed", "cancelled"],
         default: "quote_generated"
+    },
+
+    // Payment status: set to "pending" when the website creates the booking, then by staff. Older bookings have none.
+    paymentStatus: {
+        type: String,
+        enum: ["pending", "pending_verification", "paid", "failed", "refunded"]
     }
 }, { timestamps: true });
 

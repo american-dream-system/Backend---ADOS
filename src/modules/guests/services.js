@@ -7,6 +7,7 @@ const buyingModel = require("../buying/model");
 const tripModel = require("../trips/model");
 const eventModel = require("../events/model");
 const bookingTableModel = require("../bookingTable/model");
+const { ownerBookings } = require("../entries/services");
 const eventRequestModel = require("../eventRequests/model");
 const menuOrderModel = require("../menu/orderModel");
 
@@ -776,6 +777,12 @@ const scanGuestQr = async (req, res, next) => {
             guestName: b.guestName || ""
         }));
 
+        // The guest's open event and trip bookings; one entry for the owner is logged on a booking whose day is today
+        let eventBookings = [];
+        try {
+            eventBookings = await ownerBookings(guest, req.user || req.guest || {});
+        } catch (e) { console.error("[scanGuestQr] event bookings:", e.message); }
+
         // The scan earns today's visit stamp (one per guest per Egypt day, atomic); a repeat scan the same day counts nothing
         const stamp = await recordScanStamp(guest, { by: (req.user && req.user.name) || (req.guest && req.guest.name) || "Admin" });
         let goal = 5;
@@ -797,6 +804,7 @@ const scanGuestQr = async (req, res, next) => {
                 today,
                 tickets,
                 bookings,
+                eventBookings,
                 completedCount: completedPurchases + completedTables
             }
         });

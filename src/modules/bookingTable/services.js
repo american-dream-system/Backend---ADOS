@@ -5,6 +5,7 @@ const RestaurantTable = require("../restaurantTables/model").Table;
 const BookingTable = require("./model");
 const Guest = require("../guests/model");
 const { createAndEmitNotification } = require("../notifications/services");
+const { isStaff } = require("../../middlewares/authMiddleware");
 
 // Helper to generate unique booking code (TB-XXXXXX)
 const generateBookingCode = async () => {
@@ -27,7 +28,7 @@ const generateBookingCode = async () => {
 const createBookingTable = async (req, res, next) => {
     try {
         const {
-            guest: guestId,
+            guest: bodyGuestId,
             guestName,
             guestPhone,
             phone,
@@ -43,6 +44,9 @@ const createBookingTable = async (req, res, next) => {
             notes = "",
             idempotencyKey
         } = req.body;
+        // A guest id in the request is honoured only for a staff account (staff book on behalf of a guest); for anyone else it is ignored
+        const staff = isStaff(req.guest);
+        const guestId = staff ? bodyGuestId : undefined;
         const idemKey = normalizeKey(idempotencyKey);
         if (idemKey) {
             const previous = await BookingTable.findOne({ idempotencyKey: idemKey }).populate("guest");
@@ -161,7 +165,8 @@ const createBookingTable = async (req, res, next) => {
             highChair: highChairRequested,
             notes,
             // A website booking always starts pending; the admin confirms it
-            status: NEW_STATUS
+            status: NEW_STATUS,
+            ...(staff ? { createdByStaff: { id: String(req.guest._id), name: String(req.guest.name || "").slice(0, 80) } } : {})
         });
         } catch (createErr) {
             if (idemKey && isIdempotencyClash(createErr)) {

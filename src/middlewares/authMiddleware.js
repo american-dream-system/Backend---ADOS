@@ -86,4 +86,24 @@ const allowedTo = (...roles) => {
 // Admin-only guard: 401 without a valid token, 403 for a non-admin account
 const adminOnly = [protectGuest, allowedTo("admin")];
 
-module.exports = { protectGuest, allowedTo, adminOnly };
+// @desc Reads the signed-in account when a valid token is sent, and lets the request through either way (public routes that
+// behave differently for staff). A missing or bad token is simply an anonymous request.
+const optionalGuest = async (req, res, next) => {
+    try {
+        const header = req.headers.authorization;
+        if (!header || !header.startsWith("Bearer")) return next();
+        let decoded;
+        try { decoded = verifyToken(header.split(" ")[1]); } catch (err) { return next(); }
+        const current = await guestModel.findById(decoded.id);
+        if (current && !current.isBlocked) req.guest = current;
+        next();
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Staff accounts: the ones that may act for a guest
+const STAFF_ROLES = ["admin", "cashier"];
+const isStaff = (account) => !!account && STAFF_ROLES.includes(account.role);
+
+module.exports = { protectGuest, allowedTo, adminOnly, optionalGuest, isStaff };

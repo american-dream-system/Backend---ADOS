@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { adminOnly } = require("../../middlewares/authMiddleware");
+const { adminOnly, optionalGuest } = require("../../middlewares/authMiddleware");
 const { ownRecord, byId, byCode, ownGuestParam, ownGuestTarget } = require("../../middlewares/ownership");
 const BookingTable = require("./model");
 const { tableBookingPerIp } = require("../../middlewares/rateLimits");
@@ -28,7 +28,7 @@ const {
 } = require("./validator");
 
 // Create table booking
-router.post("/", tableBookingPerIp, createBookingTableValidator, createBookingTable);
+router.post("/", tableBookingPerIp, optionalGuest, createBookingTableValidator, createBookingTable);
 
 // Get all bookings (with pagination & filters)
 router.get("/", adminOnly, getAllBookingTables);

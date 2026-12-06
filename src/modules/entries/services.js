@@ -128,4 +128,47 @@ const scanEntry = async (req, res, next) => {
     }
 };
 
-module.exports = { getMyEntry, scanEntry, ensureEntry, isOwnerOrStaff, summaryOf };
+// ---- The owner's own bookings on a personal-QR scan (Scan Guest) ----
+const OWNER_OPEN = ["pending", "confirmed"]; // pending or accepted: never completed, cancelled or rejected
+
+/**
+ * A guest's open event / birthday / family / meeting and trip bookings, for the Scan Guest result. When the booking's day is
+ * today, the scan adds ONE entry (the owner walking in) to the booking's entry log, recorded with the staff member's name; a
+ * second scan adds none. Nothing else is written: no points, stamps, rewards, payments or status change. No code or token is returned.
+ */
+const ownerBookings = async (guest, by = {}) => {
+    const withPhone = (field) => (guest.phone ? [{ [field]: guest.phone }] : []);
+    const [events, trips] = await Promise.all([
+        EventRequest.find({ $or: [{ guest: guest._id }, ...withPhone("customerPhone")], status: { $in: OWNER_OPEN } }).sort({ eventDate: 1 }).lean(),
+        TripBooking.find({ $or: [{ guest: guest._id }, ...withPhone("phone")], status: { $in: OWNER_OPEN } }).sort({ tripDate: 1 }).lean()
+    ]);
+    const today = egyptDateOf();
+    const out = [];
+    for (const [kind, rows] of [["event", events], ["trip", trips]]) {
+        for (let doc of rows) {
+            const Model = KINDS[kind];
+            const summary = summaryOf(kind, doc);
+            const isToday = summary.date === today;
+            let loggedNow = false;
+            if (isToday) {
+                // atomic: only when the owner has no entry in the log yet, and only while the booking is still open
+                const updated = await Model.findOneAndUpdate(
+                    { _id: doc._id, status: { $in: OWNER_OPEN }, entryScans: { $not: { $elemMatch: { owner: true } } } },
+                    { $push: { entryScans: { at: new Date(), by: String(by._id || ""), byName: String(by.name || "").slice(0, 80), owner: true, guest: String(guest._id) } } },
+                    { new: true }
+                ).lean();
+                if (updated) { doc = updated; loggedNow = true; }
+            }
+            const scans = doc.entryScans || [];
+            out.push({
+                kind, eventKind: summary.eventKind, id: summary.id, bookingCode: summary.bookingCode,
+                titleAr: summary.titleAr, titleEn: summary.titleEn, date: summary.date, time: summary.time,
+                status: summary.status, partySize: summary.partySize, isToday,
+                entries: scans.length, ownerEntered: scans.some((s) => s.owner === true), loggedNow
+            });
+        }
+    }
+    return out.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+};
+
+module.exports = { getMyEntry, scanEntry, ensureEntry, isOwnerOrStaff, summaryOf, ownerBookings };

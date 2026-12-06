@@ -53,8 +53,9 @@ const hideEntry = (schema) => {
 const entryFields = () => ({
     entryToken: { type: String, unique: true, sparse: true },
     entryCode: { type: String, unique: true, sparse: true },
-    // Append-only log of allowed scans at the gate: when, which staff member
-    entryScans: { type: [{ _id: false, at: { type: Date, default: Date.now }, by: { type: String, default: "" }, byName: { type: String, default: "" } }], default: undefined },
+    // Append-only log of allowed scans at the gate: when, which staff member. `owner` marks the entry made when the booking owner's own
+    // personal QR was scanned (once per booking)
+    entryScans: { type: [{ _id: false, at: { type: Date, default: Date.now }, by: { type: String, default: "" }, byName: { type: String, default: "" }, owner: { type: Boolean, default: undefined }, guest: { type: String, default: undefined } }], default: undefined },
 });
 
 module.exports = { TOKEN_SHAPE, SHORT_SHAPE, newEntryToken, newEntryCode, normalizeEntryCode, freshEntry, hideEntry, entryFields };

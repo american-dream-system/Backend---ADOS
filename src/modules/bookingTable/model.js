@@ -15,6 +15,11 @@ const bookingTableSchema = new mongoose.Schema({
     guestName: {
         type: String
     },
+    // The staff member who made the booking for the guest (set only when a staff account booked it)
+    createdByStaff: {
+        id: { type: String },
+        name: { type: String, maxlength: 80 }
+    },
     guestPhone: {
         type: String
     },

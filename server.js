@@ -32,6 +32,7 @@ const restaurantHomeRoutes = require("./src/modules/restaurantHome/routes");
 const eventsHomeRoutes = require("./src/modules/eventsHome/routes");
 const tripsHomeRoutes = require("./src/modules/tripsHome/routes");
 const contactInfoRoutes = require("./src/modules/contactInfo/routes");
+const heroDescriptionsRoutes = require("./src/modules/heroDescriptions/routes");
 const googleRatingRoutes = require("./src/modules/googleRating/routes");
 const aboutContentRoutes = require("./src/modules/aboutContent/routes");
 const paymentAccountsRoutes = require("./src/modules/paymentAccounts/routes");
@@ -93,7 +94,7 @@ app.use(flushOnWrite);
 app.use(
     [
         "/api/media", "/api/packages", "/api/packges", "/api/tickets",
-        "/api/menu", "/api/products", "/api/playzone-home", "/api/restaurant-home", "/api/events-home", "/api/trips-home", "/api/contact-info", "/api/about-content", "/api/restaurant-tables", "/api/loyalty", "/api/points",
+        "/api/menu", "/api/products", "/api/playzone-home", "/api/restaurant-home", "/api/events-home", "/api/trips-home", "/api/contact-info", "/api/hero-descriptions", "/api/about-content", "/api/restaurant-tables", "/api/loyalty", "/api/points",
         "/api/trips/offers", "/api/trips/packages", "/api/events/spaces", "/api/events/packages",
         "/api/buying/payment-accounts", "/api/orders/payment-accounts", "/api/payment-accounts",
     ],
@@ -127,6 +128,7 @@ app.use("/api/restaurant-home", restaurantHomeRoutes);
 app.use("/api/events-home", eventsHomeRoutes);
 app.use("/api/trips-home", tripsHomeRoutes);
 app.use("/api/contact-info", contactInfoRoutes);
+app.use("/api/hero-descriptions", heroDescriptionsRoutes);
 app.use("/api/google-rating", googleRatingRoutes);
 app.use("/api/about-content", aboutContentRoutes);
 app.use("/api/payment-accounts", paymentAccountsRoutes);

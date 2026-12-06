@@ -27,12 +27,11 @@ const { stampDays, recordScanStamp, syncEarnedRewards } = require("../loyalty/vi
 // Only these fields can be written through the admin create/edit routes. Role, points, blocking and tokens never can.
 const pick = (body) => {
     const out = {};
-    for (const k of ["name", "phone", "age", "gender", "isVip", "children"]) {
+    for (const k of ["name", "phone", "gender", "isVip", "children"]) {
         if (body && body[k] !== undefined) out[k] = body[k];
     }
     if (typeof out.name === "string") out.name = out.name.trim();
     if (out.phone !== undefined) out.phone = normalizePhone(out.phone);
-    if (out.age !== undefined) out.age = String(out.age).trim();
     return out;
 };
 
@@ -288,7 +287,6 @@ const getGuestFullHistory = async (req, res, next) => {
             name: guest.name,
             phone: guest.phone,
             email: guest.email || null,
-            age: guest.age || null,
             gender: guest.gender || null,
             role: guest.role || "guest",
             points: Number(guest.points) || 0,
@@ -301,7 +299,6 @@ const getGuestFullHistory = async (req, res, next) => {
             name: detectedName,
             phone: guestPhone,
             email: null,
-            age: "غير محدد",
             gender: "غير محدد",
             role: "guest",
             points: 0,

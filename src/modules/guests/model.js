@@ -26,9 +26,9 @@ const guestSchema = new Schema({
         unique: true,
         trim: true
     },
+    // The adult's own age is no longer asked for. Old guests keep the value they have; new ones have none.
     age: {
-        type: String,
-        required: true
+        type: String
     },
     gender: {
         type: String,

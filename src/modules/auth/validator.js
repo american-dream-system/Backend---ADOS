@@ -44,10 +44,7 @@ const signupValidator = [
             return true;
         }),
 
-    // No invented defaults: the account stores what the person entered, so both are required
-    check("age")
-        .notEmpty().withMessage("العمر مطلوب"),
-
+    // No invented defaults: the account stores what the person entered, so the gender is required (no age is asked for)
     check("gender")
         .notEmpty().withMessage("النوع مطلوب")
         .isIn(["male", "female"]).withMessage("النوع يجب أن يكون إما ذكر (male) أو أنثى (female)"),

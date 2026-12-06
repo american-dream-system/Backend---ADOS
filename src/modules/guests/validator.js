@@ -5,7 +5,6 @@ const { normalizePhone, PHONE_RE } = require("../../utils/accountRules");
 const { sanitizeChildren } = require("../../utils/childRules");
 
 const PHONE_DIGITS_MSG = "رقم الهاتف يجب أن يكون 11 رقماً بالضبط / The phone number must be exactly 11 digits";
-const AGE_MSG = "العمر غير صالح (من 1 إلى 100) / Enter a valid age (1 to 100)";
 
 // A guest's own phone: exactly 11 digits, nothing else (no +20, no spaces), and an Egyptian mobile prefix
 const isElevenDigits = (v) => /^\d{11}$/.test(String(v == null ? "" : v).trim());
@@ -46,11 +45,6 @@ const createGuestValidator = [
             return true;
         }),
 
-    check("age")
-        .notEmpty().withMessage("العمر مطلوب / Age is required")
-        .bail()
-        .custom((val) => /^\d{1,3}$/.test(String(val).trim()) && Number(val) >= 1 && Number(val) <= 100).withMessage(AGE_MSG),
-
     check("gender")
         .notEmpty().withMessage("النوع مطلوب")
         .isIn(["male", "female"]).withMessage("النوع يجب أن يكون إما ذكر (male) أو أنثى (female)"),
@@ -88,10 +82,6 @@ const updateGuestValidator = [
             if (taken) throw new Error("رقم الهاتف مسجل بالفعل لضيف آخر / This phone number is already registered");
             return true;
         }),
-
-    check("age")
-        .optional()
-        .custom((val) => /^\d{1,3}$/.test(String(val).trim()) && Number(val) >= 1 && Number(val) <= 100).withMessage(AGE_MSG),
 
     check("children").optional().custom(childrenCheck),
 

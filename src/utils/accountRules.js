@@ -1,6 +1,6 @@
 // The sign-up rules, in one place, for the account screens (edit personal information, change password).
 // Sign-up (modules/auth/validator.js) enforces the same: name 3+ characters, an Egyptian mobile number
-// (010 / 011 / 012 / 015 + 8 digits), age required, gender male | female, password 6+ characters.
+// (010 / 011 / 012 / 015 + 8 digits), gender male | female, password 6+ characters.
 
 // Phone formatting is the one login uses: spaces removed, +20... and 20... become 01...
 const normalizePhone = (value) => {
@@ -17,7 +17,6 @@ const PASSWORD_MIN = 6;
 const MSG = {
     name: "يجب ألا يقل الاسم عن 3 أحرف / The name must be at least 3 characters",
     phone: "يجب إدخال رقم هاتف مصري صالح (11 رقم) / Enter a valid Egyptian mobile number (11 digits)",
-    age: "العمر مطلوب / Age is required",
     gender: "النوع يجب أن يكون ذكر أو أنثى / Gender must be male or female",
     passwordShort: "كلمة المرور يجب ألا تقل عن 6 أحرف / The password must be at least 6 characters",
     passwordMismatch: "تأكيد كلمة المرور غير متطابق / The confirmation does not match",

@@ -193,7 +193,6 @@ const createTripQuote = async (req, res) => {
                 existingGuest = await Guest.create({
                     name: contactName,
                     phone: phone,
-                    age: "Adult",
                     gender: "male",
                     children: []
                 });

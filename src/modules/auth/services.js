@@ -22,7 +22,7 @@ const INVALID_LOGIN_MESSAGE = "بيانات تسجيل الدخول غير صح�
 // @access Public
 const signup = async (req, res, next) => {
     try {
-        const { name, email, phone, password, age, gender, children } = req.body;
+        const { name, email, phone, password, gender, children } = req.body;
 
         const kids = sanitizeChildren(children);
         if (kids.error) return res.status(400).json({ success: false, message: kids.error });
@@ -40,7 +40,6 @@ const signup = async (req, res, next) => {
             email: email ? email.toLowerCase().trim() : undefined,
             phone: phone ? phone.trim() : undefined,
             password,
-            age,
             gender,
             children: kids.children,
             points: initialPoints
@@ -399,8 +398,8 @@ const getMe = async (req, res, next) => {
 
 const fail = (res, code, message) => res.status(code).json({ success: false, message });
 
-// @desc Edit personal information: exactly what sign-up collects (name, phone, age, gender, children)
-// @route PUT /api/auth/me      body: { name, phone, age, gender, currentPassword }
+// @desc Edit personal information: exactly what sign-up collects (name, phone, gender, children)
+// @route PUT /api/auth/me      body: { name, phone, gender, currentPassword }
 // @access Private. The account is req.guest (from the token); no id is read from the request.
 // Changing the phone number, a login identifier, needs the current password and a number no other account uses.
 const updateMe = async (req, res, next) => {
@@ -413,11 +412,6 @@ const updateMe = async (req, res, next) => {
             const name = typeof b.name === "string" ? b.name.trim() : "";
             if (name.length < NAME_MIN) return fail(res, 400, MSG.name);
             update.name = name;
-        }
-        if (b.age !== undefined) {
-            const age = typeof b.age === "string" || typeof b.age === "number" ? String(b.age).trim() : "";
-            if (!age) return fail(res, 400, MSG.age);
-            update.age = age;
         }
         if (b.gender !== undefined) {
             if (!["male", "female"].includes(b.gender)) return fail(res, 400, MSG.gender);

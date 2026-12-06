@@ -369,7 +369,6 @@ const createEventBooking = async (req, res) => {
                     name: contactName,
                     phone: contactPhone,
                     email: contactEmail || undefined,
-                    age: "Adult",
                     gender: "male",
                     children: []
                 });

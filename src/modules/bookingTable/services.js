@@ -122,7 +122,6 @@ const createBookingTable = async (req, res, next) => {
                 resolvedGuest = await Guest.create({
                     name: targetName,
                     phone: targetPhone,
-                    age: "Adult",
                     gender: "male",
                     children: []
                 });

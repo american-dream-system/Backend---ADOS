@@ -48,19 +48,32 @@ const fakeRes = () => {
         assert.strictEqual(updates[0].filter._id, "me-id");
         assert.deepStrictEqual(Object.keys(updates[0].update.$set), ["name"]);
     });
-    await test("edit: nothing but name, phone, age and gender can be set (no role, points, password, email)", async () => {
+    await test("edit: nothing but name, phone and gender can be set (no role, points, password, email)", async () => {
         const r = await edit({ name: "New Name", role: "admin", points: 99999, password: "x", email: "a@b.c", isVip: true });
         assert.strictEqual(r.code, 200);
         assert.deepStrictEqual(Object.keys(updates[0].update.$set), ["name"]);
     });
-    await test("edit: the same rules as sign-up (name 3+, Egyptian mobile, age, gender)", async () => {
+    await test("edit: the same rules as sign-up (name 3+, Egyptian mobile, gender)", async () => {
         assert.strictEqual((await edit({ name: "ab" })).code, 400);
         assert.strictEqual((await edit({ phone: "0123" })).code, 400);
         assert.strictEqual((await edit({ phone: "01312345678", currentPassword: "current-pass" })).code, 400);
-        assert.strictEqual((await edit({ age: "  " })).code, 400);
         assert.strictEqual((await edit({ gender: "other" })).code, 400);
         assert.strictEqual((await edit({})).code, 400);
         assert.strictEqual(updates.length, 0);
+    });
+    await test("age: no longer asked for. A guest without one is valid, an old stored age is kept, and an edit never writes one", async () => {
+        const g = new guestModel({ name: "New Guest", phone: "01000000001", gender: "male" });
+        assert.strictEqual(g.validateSync()?.errors?.age, undefined, "age is not required");
+        assert.strictEqual(new guestModel({ name: "Old Guest", phone: "01000000002", gender: "male", age: "30" }).age, "30", "an old age is kept as stored");
+        const r = await edit({ name: "New Name", age: "55" });
+        assert.strictEqual(r.code, 200);
+        assert.deepStrictEqual(Object.keys(updates[0].update.$set), ["name"], "the age in the request is ignored");
+        const ok = require("../modules/auth/validator");
+        const names = JSON.stringify(ok.signupValidator.map((v) => (v.builder && v.builder.fields) || []));
+        assert.ok(!names.includes("age"), "the sign-up validator does not mention an age");
+        const gv = require("../modules/guests/validator");
+        const created = JSON.stringify(Object.values(gv).flat().map((v) => (v && v.builder && v.builder.fields) || []));
+        assert.ok(!created.includes('"age"'), "the guest validators do not mention an age");
     });
     await test("edit: a new phone needs the current password; a wrong one is refused with a clear 403", async () => {
         assert.strictEqual((await edit({ phone: "01112345678" })).code, 400);

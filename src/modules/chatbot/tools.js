@@ -399,7 +399,6 @@ const executeChatbotTool = async (name, args = {}, context = {}) => {
                         guest = await Guest.create({
                             name: guestName,
                             phone: guestPhone,
-                            age: "Adult",
                             gender: "male",
                             children: []
                         });
